@@ -1,3 +1,14 @@
+// Detect whether EZGit is running as a desktop app or website
+
+const EZGIT_ENVIRONMENT = {
+  isDesktop: Boolean(window.ezgit),
+  isWeb: !window.ezgit
+};
+
+console.log(
+  'EZGit environment:',
+  EZGIT_ENVIRONMENT.isDesktop ? 'Desktop App' : 'Web Version'
+);
 const projects = [];
 
 const lessons = [
@@ -286,6 +297,11 @@ function setConnectionUI(connected, user){
       'Connect your GitHub account to load your repositories.';
 
     renderRepositories([]);
+  }
+
+  // Update the profile menu if it is already open.
+  if($('#ezgitProfileMenu')?.classList.contains('open')){
+    closeProfileMenu();
   }
 }
 
@@ -719,13 +735,11 @@ async function connectGithub(){
       );
     }
 
-    // Display the code in the centre popup.
     updateGithubModal(session);
 
     $('#apiResult').textContent =
       'GitHub sign-in is waiting for your approval.';
 
-    // Open GitHub after the code is visible.
     window.ezgit.openExternal(session.verification_uri)
       .catch(error => {
         setGithubModalStatus(
@@ -855,18 +869,261 @@ $('#connectGithub').addEventListener(
   connectGithub
 );
 
-// Both profile pictures are convenient GitHub connection/account entry points.
-function handleProfileClick(){
-  if(!currentUser){
-    connectGithub();
-    return;
+// PROFILE MENU
+
+function ensureProfileMenu(){
+  if($('#ezgitProfileMenu')) return;
+
+  const style = document.createElement('style');
+  style.id = 'ezgitProfileMenuStyles';
+  style.textContent = `
+    #ezgitProfileMenu {
+      position: fixed;
+      z-index: 1100;
+      width: 250px;
+      padding: 9px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 14px 38px rgba(0,0,0,.22);
+      display: none;
+    }
+
+    #ezgitProfileMenu.open {
+      display: block;
+    }
+
+    #ezgitProfileMenu .profile-menu-heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 6px;
+    }
+
+    #ezgitProfileMenu .profile-menu-heading img,
+    #ezgitProfileMenu .profile-menu-avatar {
+      width: 38px;
+      height: 38px;
+      flex: 0 0 38px;
+      border-radius: 12px;
+      object-fit: cover;
+    }
+
+    #ezgitProfileMenu .profile-menu-avatar {
+      display: grid;
+      place-items: center;
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-weight: 800;
+    }
+
+    #ezgitProfileMenu .profile-menu-heading div {
+      display: grid;
+      min-width: 0;
+      gap: 3px;
+    }
+
+    #ezgitProfileMenu .profile-menu-heading b {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+
+    #ezgitProfileMenu .profile-menu-heading small {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    #ezgitProfileMenu button {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 40px;
+      padding: 9px 10px;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      box-shadow: none !important;
+      transform: none !important;
+    }
+
+    #ezgitProfileMenu button:hover {
+      background: var(--surface-soft);
+    }
+
+    #ezgitProfileMenu button svg {
+      width: 16px;
+      height: 16px;
+      flex: 0 0 16px;
+      color: var(--muted);
+    }
+
+    #ezgitProfileMenu button.disconnect {
+      color: #df7892;
+    }
+
+    #ezgitProfileMenu button.disconnect svg {
+      color: #df7892;
+    }
+  `;
+
+  document.head.appendChild(style);
+
+  const menu = document.createElement('div');
+  menu.id = 'ezgitProfileMenu';
+  menu.setAttribute('role', 'menu');
+
+  menu.innerHTML = `
+    <div class="profile-menu-heading" id="profileMenuHeading"></div>
+
+    <button type="button" id="profileMenuGithub" role="menuitem">
+      <i data-lucide="external-link"></i>
+      <span>Open GitHub profile</span>
+    </button>
+
+    <button type="button" id="profileMenuConnect" role="menuitem">
+      <i data-lucide="github"></i>
+      <span>Connect GitHub</span>
+    </button>
+
+    <button type="button" id="profileMenuDisconnect" class="disconnect" role="menuitem">
+      <i data-lucide="log-out"></i>
+      <span>Disconnect GitHub</span>
+    </button>
+  `;
+
+  document.body.appendChild(menu);
+
+  $('#profileMenuGithub').addEventListener('click', () => {
+    if(!currentUser) return;
+
+    window.ezgit.openExternal(
+      `https://github.com/${encodeURIComponent(currentUser.login)}`
+    );
+
+    closeProfileMenu();
+  });
+
+  $('#profileMenuConnect').addEventListener('click', () => {
+    closeProfileMenu();
+    $('#connectGithub').click();
+  });
+
+  $('#profileMenuDisconnect').addEventListener('click', () => {
+    closeProfileMenu();
+    $('#disconnectGithub').click();
+  });
+
+  refreshIcons();
+}
+
+function openProfileMenu(trigger){
+  ensureProfileMenu();
+
+  const menu = $('#ezgitProfileMenu');
+  const heading = $('#profileMenuHeading');
+  const connected = Boolean(currentUser);
+
+  if(connected){
+    heading.innerHTML = `
+      <img src="${escapeHtml(currentUser.avatar_url || '')}" alt="">
+      <div>
+        <b>${escapeHtml(currentUser.name || currentUser.login)}</b>
+        <small>@${escapeHtml(currentUser.login)} · Connected</small>
+      </div>
+    `;
+  } else {
+    heading.innerHTML = `
+      <span class="profile-menu-avatar">W</span>
+      <div>
+        <b>Your workspace</b>
+        <small>Not connected to GitHub</small>
+      </div>
+    `;
   }
 
-  showToast(`Connected to GitHub as @${currentUser.login}`);
+  $('#profileMenuGithub').hidden = !connected;
+  $('#profileMenuConnect').hidden = connected;
+  $('#profileMenuDisconnect').hidden = !connected;
+
+  menu.classList.add('open');
+
+  const rect = trigger.getBoundingClientRect();
+  const menuWidth = 250;
+  const menuHeight = menu.offsetHeight || 170;
+  const gap = 8;
+
+  let left = rect.right - menuWidth;
+  let top = rect.bottom + gap;
+
+  if(left < 12) left = 12;
+
+  if(left + menuWidth > window.innerWidth - 12){
+    left = window.innerWidth - menuWidth - 12;
+  }
+
+  if(top + menuHeight > window.innerHeight - 12){
+    top = rect.top - menuHeight - gap;
+  }
+
+  if(top < 12) top = 12;
+
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+
+  refreshIcons();
+}
+
+function closeProfileMenu(){
+  $('#ezgitProfileMenu')?.classList.remove('open');
+}
+
+function handleProfileClick(event){
+  event.preventDefault();
+  event.stopPropagation();
+
+  const menu = $('#ezgitProfileMenu');
+
+  if(menu?.classList.contains('open')){
+    closeProfileMenu();
+  } else {
+    openProfileMenu(event.currentTarget);
+  }
 }
 
 $('#profileConnect')?.addEventListener('click', handleProfileClick);
 $('#topProfileConnect')?.addEventListener('click', handleProfileClick);
+
+document.addEventListener('click', event => {
+  const menu = $('#ezgitProfileMenu');
+
+  if(!menu || !menu.classList.contains('open')) return;
+
+  if(
+    !menu.contains(event.target) &&
+    !event.target.closest('.profile-trigger')
+  ){
+    closeProfileMenu();
+  }
+});
+
+document.addEventListener('keydown', event => {
+  if(event.key === 'Escape'){
+    closeProfileMenu();
+  }
+});
+
+window.addEventListener('resize', closeProfileMenu);
 
 // DISCONNECT GITHUB
 
