@@ -508,338 +508,140 @@ body:not(.dark) .theme-options button.selected { background: #ded7f7; color: #4e
 body:not(.dark) .learn-card p, body:not(.dark) .learn-card small,
 body:not(.dark) .project-desc, body:not(.dark) .review-card p { color: #625d70; }
 
-
-/* =========================================================
-   EZGit final contrast + flat UI repair
-   This block intentionally overrides the earlier fixed
-   colour values so both themes use the same design tokens.
-   ========================================================= */
-
-/* Reset browser button styling; keep a clear keyboard focus ring. */
-button {
-  appearance: none;
-  -webkit-appearance: none;
-  font-family: inherit;
-  border-style: solid;
-}
-button:focus { outline: none; }
-button:focus-visible,
-a:focus-visible,
-input:focus-visible {
-  outline: 2px solid var(--purple);
-  outline-offset: 3px;
-}
-
-/* Flat, calm controls — no lift, bevel, or 3D movement. */
+/* EZGit finishing pass: flat controls and complete light-theme contrast. */
+button,
 .button-primary,
 .button-secondary,
-.button-quiet,
-.text-link,
-.icon-link,
 .round-button,
-.project-fav,
-.modal-close,
-.filter-pills button,
-.theme-options button,
 .side-help button,
-.nav-item,
-.review-card button {
+.change-chips span,
+.theme-options button {
   box-shadow: none !important;
+  background-image: none !important;
   transform: none !important;
-  text-shadow: none !important;
+  filter: none;
 }
+
 .button-primary,
-.button-secondary {
-  min-height: 44px;
+.button-secondary,
+.side-help button,
+.review-card button {
   border: 1px solid transparent;
-  transition: background-color .16s ease, color .16s ease, border-color .16s ease;
+  appearance: none;
+  -webkit-appearance: none;
 }
+
 .button-primary:hover,
 .button-secondary:hover,
-.project-card:hover,
-.learn-card:hover {
+.round-button:hover,
+.side-help button:hover,
+.review-card button:hover {
   transform: none !important;
+  box-shadow: none !important;
 }
-.button-primary { background: var(--purple-strong); color: #fff; }
-.button-primary:hover { background: #7866cf; }
-.button-secondary { background: var(--lavender); color: #6655bd; border-color: #d8cffd; }
-.button-secondary:hover { background: #e4ddff; }
+
 .side-help button {
-  width: fit-content;
   min-height: 34px;
-  padding: 5px 0;
-  border: 0 !important;
+  padding: 6px 0;
+  border: 0;
   border-radius: 0;
   outline: 0;
-  background: transparent !important;
-  color: var(--purple);
+  color: #d8ceff;
+  background: transparent;
   font-size: 13px;
-  font-weight: 800;
-  text-decoration: none;
+  line-height: 1.4;
 }
-.side-help button:hover { color: var(--ink); }
-.project-fav {
-  border: 1px solid rgba(255,255,255,.2);
-  border-radius: 11px;
-  background: rgba(29,27,40,.9);
-}
-.project-fav svg { fill: transparent; }
-.project-fav.on {
-  color: #ff80b2;
-  background: #472b40;
-  border-color: #ff80b2;
-  box-shadow: 0 0 0 3px rgba(255,128,178,.18), 0 0 20px rgba(255,80,155,.48) !important;
-}
-.project-fav.on svg {
-  fill: #ff80b2;
-  filter: drop-shadow(0 0 5px rgba(255,80,155,.85));
+.side-help button:focus-visible {
+  outline: 2px solid #a997f5;
+  outline-offset: 4px;
+  border-radius: 4px;
 }
 
-/* Improve the top bar alignment and prevent breadcrumb collisions. */
-.topbar {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 20px;
-}
-.breadcrumb { min-height: 46px; }
-.top-actions { flex-shrink: 0; }
-.searchbox, .round-button { flex-shrink: 0; }
-@media (max-width: 700px) {
-  .topbar { gap: 8px; }
-  .top-actions { gap: 7px; }
-  .searchbox { width: min(42vw, 180px); }
-}
-
-/* Dark mode: ensure all dark panels use high-contrast text. */
-body.dark .review-intro,
-body.dark .learn-welcome,
-body.dark .history-art,
-body.dark .visual-caption,
-body.dark .branch-origin,
-body.dark .branch-card,
-body.dark .branch-merge,
-body.dark .branch-point,
-body.dark .learning-modal,
-body.dark .modal-example {
-  color: #f5f2ff;
-}
-body.dark .review-intro b,
-body.dark .learn-welcome h1,
-body.dark .history-art b,
-body.dark .visual-caption b,
-body.dark .branch-origin b,
-body.dark .branch-card b,
-body.dark .branch-merge b {
-  color: #f8f6ff;
-}
-body.dark .review-intro p,
-body.dark .learn-welcome p,
-body.dark .history-art span,
-body.dark .branch-origin small,
-body.dark .branch-card small,
-body.dark .branch-merge small,
-body.dark .visual-caption p {
-  color: #d0cadd;
-}
-
-/* Light mode: replace every dark hard-coded panel, not just the tokens. */
-body:not(.dark) {
-  color-scheme: light;
-  background: var(--bg);
-  color: var(--ink);
-}
-body:not(.dark) .sidebar,
-body:not(.dark) .topbar,
-body:not(.dark) .profile-mini,
-body:not(.dark) .stat-card,
-body:not(.dark) .project-card,
-body:not(.dark) .soft-panel,
-body:not(.dark) .visual-panel,
-body:not(.dark) .history-panel,
-body:not(.dark) .settings-panel,
-body:not(.dark) .github-panel,
-body:not(.dark) .review-card,
-body:not(.dark) .learn-card {
-  background: #fff;
-  border-color: #e5e0ef;
-}
-body:not(.dark) .side-help {
-  background: #f0ecfb;
-  border-color: #e0d9f1;
-}
-body:not(.dark) .nav-item { color: #5f5870; }
-body:not(.dark) .nav-item:hover { background: #f0edf8; color: #39334b; }
-body:not(.dark) .nav-item.active {
-  background: #e9e3fb;
-  color: #4d408b;
-}
-body:not(.dark) .nav-count {
-  background: #e6defb;
-  color: #55468e;
-}
-body:not(.dark) .brand,
+/* Light mode: override every dark-only surface and fixed text colour. */
+body:not(.dark) .sidebar { background: #fff; border-color: #e5e0ef; }
+body:not(.dark) .nav-item { color: #625b73; }
+body:not(.dark) .nav-item:hover { background: #f3f0fb; color: #493d73; }
+body:not(.dark) .nav-item.active { background: #403858; color: #fff; }
+body:not(.dark) .nav-count { background: #eeeafb; color: #594b91; }
+body:not(.dark) .nav-label,
+body:not(.dark) .eyebrow { color: #746b8b; }
+body:not(.dark) .brand { color: #29243a; }
+body:not(.dark) .profile-mini { background: #fff; border-color: #e5e0ef; }
 body:not(.dark) .profile-mini b,
-body:not(.dark) .side-help b,
-body:not(.dark) .project-meta h3,
-body:not(.dark) .panel-text h3,
-body:not(.dark) .activity-preview h3,
-body:not(.dark) .section-heading h2,
-body:not(.dark) .section-heading h3,
-body:not(.dark) .page-title-row h1,
-body:not(.dark) .hero-row h1,
-body:not(.dark) .learn-welcome h1,
-body:not(.dark) .learn-card b,
-body:not(.dark) .history-art b,
-body:not(.dark) .history-copy b,
-body:not(.dark) .review-intro b,
-body:not(.dark) .review-card h3,
-body:not(.dark) .settings-copy b,
-body:not(.dark) .github-copy h3,
-body:not(.dark) .empty-state h3 {
-  color: #29243a;
-}
+body:not(.dark) .side-help b { color: #29243a; }
 body:not(.dark) .profile-mini span,
-body:not(.dark) .side-help p,
-body:not(.dark) .hero-copy,
-body:not(.dark) .page-title-row>div>p,
-body:not(.dark) .learn-welcome>div>p,
-body:not(.dark) .section-heading p,
-body:not(.dark) .project-desc,
-body:not(.dark) .panel-text p,
-body:not(.dark) .activity-copy span,
-body:not(.dark) .activity-time,
-body:not(.dark) .history-art span,
-body:not(.dark) .history-copy p,
-body:not(.dark) .history-item time,
-body:not(.dark) .review-intro p,
-body:not(.dark) .review-card>p,
-body:not(.dark) .settings-copy span,
-body:not(.dark) .github-copy p,
-body:not(.dark) .learn-card p,
-body:not(.dark) .empty-state p {
-  color: #625d70;
-}
-body:not(.dark) .eyebrow,
-body:not(.dark) .nav-label { color: #746d86; }
-body:not(.dark) .breadcrumb,
-body:not(.dark) .breadcrumb b { color: #39334b; }
-body:not(.dark) .searchbox,
-body:not(.dark) .round-button {
-  background: #f6f4fb;
-  border-color: #e2deed;
-  color: #514967;
-}
-body:not(.dark) .searchbox input { color: #29243a; }
-body:not(.dark) .searchbox input::placeholder { color: #817b90; }
-body:not(.dark) .language-tag,
-body:not(.dark) .icon-link,
-body:not(.dark) .version-label {
-  background: #f0edf8;
-  color: #625a78;
-}
-body:not(.dark) .project-foot { color: #746d86; }
-body:not(.dark) .activity-item,
-body:not(.dark) .history-item,
-body:not(.dark) .settings-row { border-color: #e8e3f0; }
-body:not(.dark) .review-intro,
-body:not(.dark) .history-art,
-body:not(.dark) .visual-caption {
-  background: #f0ecfb;
-  border-color: #e2daf3;
-  color: #29243a;
-}
-body:not(.dark) .review-intro b,
+body:not(.dark) .side-help p { color: #625d70; }
+body:not(.dark) .side-help { background: #f1edfc; border-color: #e1daf5; }
+body:not(.dark) .side-help button { color: #6655b5; }
+body:not(.dark) .side-help button:hover { color: #4f3e9a; }
+body:not(.dark) .review-intro { background: #eeeafb; border-color: #e1daf5; }
+body:not(.dark) .review-intro b { color: #29243a; }
+body:not(.dark) .review-intro p { color: #625d70; }
+body:not(.dark) .change-chips .added { background: #e5f4ec; color: #27664a; }
+body:not(.dark) .change-chips .removed { background: #fae9e9; color: #9b454b; }
+body:not(.dark) .history-art { background: #eeeafb; border-color: #e1daf5; }
 body:not(.dark) .history-art b,
-body:not(.dark) .visual-caption b { color: #29243a; }
-body:not(.dark) .review-intro p,
+body:not(.dark) .history-count { color: #29243a; }
 body:not(.dark) .history-art span,
-body:not(.dark) .visual-caption p { color: #625d70; }
-body:not(.dark) .learn-welcome {
-  background: linear-gradient(115deg, #eee9fb, #f6eefa);
-  border-color: #e2daf3;
-}
-body:not(.dark) .learn-welcome h1 { color: #29243a; }
-body:not(.dark) .learn-welcome h1 em { color: #7966cf; }
-body:not(.dark) .branch-canvas {
-  background: linear-gradient(180deg, #f3f0fa, #ebe7f5);
-  border-color: #ded8eb;
-}
-body:not(.dark) .branch-canvas:before {
-  background-image:
-    linear-gradient(rgba(70,60,100,.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(70,60,100,.06) 1px, transparent 1px);
-}
+body:not(.dark) .history-count small { color: #625d70; }
+body:not(.dark) .history-icon,
+body:not(.dark) .settings-icon,
+body:not(.dark) .learn-card-icon { background: #eeeafb; color: #6e5ac3; }
 body:not(.dark) .branch-origin,
 body:not(.dark) .branch-card,
 body:not(.dark) .branch-merge,
-body:not(.dark) .branch-point {
-  background: #fff;
-  border-color: #ded8eb;
-  color: #29243a;
-  box-shadow: none;
-}
-body:not(.dark) .branch-origin b,
-body:not(.dark) .branch-card b,
-body:not(.dark) .branch-merge b { color: #29243a; }
-body:not(.dark) .branch-origin small,
+body:not(.dark) .branch-point { background: #fff; border-color: #e2deed; color: #29243a; box-shadow: none; }
 body:not(.dark) .branch-card small,
-body:not(.dark) .branch-merge small { color: #625d70; }
-body:not(.dark) .demo-pill { background: #eeeafb; color: #625a78; }
-body:not(.dark) .visual-caption { background: #f0ecfb; }
-body:not(.dark) .github-panel input {
-  background: #fff;
-  border-color: #ded8eb;
-  color: #29243a;
-}
-body:not(.dark) .theme-options { background: #f0edf8; }
+body:not(.dark) .branch-merge small,
+body:not(.dark) .branch-origin small { color: #625d70; }
+body:not(.dark) .visual-caption { background: #eeeafb; color: #625d70; }
+body:not(.dark) .visual-caption b { color: #29243a; }
+body:not(.dark) .button-primary { background: #7865cf; color: #fff; border-color: #7865cf; }
+body:not(.dark) .button-primary:hover { background: #6653bd; }
+body:not(.dark) .button-secondary { background: #eeeaff; color: #5c4ab0; border-color: #d8cffd; }
+body:not(.dark) .button-secondary:hover { background: #e4ddff; color: #49388f; }
+body:not(.dark) .text-link,
+body:not(.dark) .button-quiet,
+body:not(.dark) .icon-link { color: #6655b5; }
+body:not(.dark) .round-button { background: #f4f1fa; color: #514967; border-color: #e2deed; }
+body:not(.dark) .searchbox { background: #f4f1fa; border-color: #e2deed; }
+body:not(.dark) .searchbox input::placeholder { color: #777087; }
+body:not(.dark) .theme-options { background: #eeeafb; }
 body:not(.dark) .theme-options button { color: #625d70; }
-body:not(.dark) .theme-options button.selected {
-  background: #ded7f7;
-  color: #4e408e;
-}
-body:not(.dark) .project-fav {
-  background: rgba(255,255,255,.96);
-  color: #8d849e;
-  border-color: #e6e0ef;
-}
-body:not(.dark) .project-fav.on {
-  color: #ed5f9b;
-  background: #fff0f6;
-  border-color: #ffafd0;
-  box-shadow: 0 0 0 3px rgba(255,130,180,.16), 0 0 17px rgba(255,95,168,.38) !important;
-}
-body:not(.dark) .project-fav.on svg {
-  fill: #ff70a8;
-  filter: drop-shadow(0 0 4px rgba(255,95,168,.65));
-}
-body:not(.dark) .learning-modal {
-  background: #fff;
-  border-color: #e5e0ef;
-  color: #29243a;
-}
-body:not(.dark) .learning-modal h2 { color: #29243a; }
-body:not(.dark) .learning-modal>p { color: #625d70; }
-body:not(.dark) .original-term,
-body:not(.dark) .modal-example {
-  background: #f0edf8;
-  color: #514967;
-}
-body:not(.dark) .modal-close { background: #f0edf8; color: #39334b; }
-body:not(.dark) .toast {
-  background: #fff;
-  border-color: #ded8eb;
-  color: #29243a;
-}
+body:not(.dark) .theme-options button.selected { background: #ded7f7; color: #493d83; }
+body:not(.dark) .app-footer { color: #777087; }
 
-/* Avoid tiny labels and give sections room to breathe. */
-.eyebrow { font-size: 12px; }
-.nav-item { font-size: 14px; }
-.profile-mini b, .side-help b { font-size: 14px; }
-.profile-mini span, .side-help p { font-size: 13px; }
-.project-desc, .panel-text p, .activity-copy span,
-.history-copy p, .review-intro p, .review-card>p,
-.learn-card p, .settings-copy span { font-size: 14px; }
-.project-foot, .activity-time, .history-item time { font-size: 12px; }
-.learn-card { gap: 12px; padding: 23px; }
-.review-intro { padding: 28px 30px; }
-.history-art { padding: 21px; }
-.visual-caption { padding: 19px 21px; }
+/* A keyboard focus ring remains available without the heavy default outline. */
+button:focus:not(:focus-visible) { outline: none; }
+button:focus-visible,
+a:focus-visible,
+input:focus-visible { outline: 2px solid #9b89ef; outline-offset: 3px; }
+
+
+/* GitHub connection and real repository UI */
+.connect-github { width:100%; justify-content:center; gap:9px; margin-top:12px; }
+.connection { display:flex; align-items:center; gap:9px; }
+.connection #connectionDot { width:8px; height:8px; border-radius:50%; background:#a69fb9; flex:0 0 auto; }
+.connection.connected #connectionDot { background:#59c69a; box-shadow:0 0 0 4px rgba(89,198,154,.13); }
+.api-result { grid-column:1/-1; width:100%; color:var(--muted); font-size:14px; }
+.api-user { display:flex; align-items:center; gap:12px; }
+.api-user img { width:42px; height:42px; border-radius:50%; }
+.repo-card-link { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; text-align:left; border:0; background:transparent; color:inherit; padding:0; }
+.project-card[data-real-repo="true"] { cursor:pointer; }
+.project-card[data-real-repo="true"]:hover { border-color:var(--purple); }
+.repo-private { font-size:11px; padding:4px 8px; border-radius:99px; background:var(--surface-soft); color:var(--muted); }
+.repo-modal { width:min(720px, calc(100vw - 32px)); max-height:82vh; overflow:auto; }
+.repo-modal-tabs { display:flex; flex-wrap:wrap; gap:8px; margin:20px 0 14px; }
+.repo-modal-tabs button { border:1px solid var(--line); border-radius:999px; padding:9px 13px; background:transparent; color:var(--muted); cursor:pointer; }
+.repo-modal-tabs button.selected { background:var(--lavender); color:#51428d; border-color:transparent; }
+.repo-modal-content { display:grid; gap:9px; }
+.repo-data-row { display:flex; align-items:flex-start; gap:12px; padding:13px; border:1px solid var(--line); border-radius:13px; background:var(--surface); }
+.repo-data-row .repo-data-icon { color:var(--purple); flex:0 0 auto; }
+.repo-data-row b { display:block; color:var(--ink); font-size:14px; overflow-wrap:anywhere; }
+.repo-data-row small { display:block; color:var(--muted); margin-top:4px; line-height:1.5; }
+.repo-data-row a { color:var(--purple); font-size:12px; }
+body:not(.dark) .repo-data-row { background:#fff; border-color:#e5e0ef; }
+body:not(.dark) .repo-data-row b { color:#29243a; }
+body:not(.dark) .repo-data-row small { color:#625d70; }
+body:not(.dark) .repo-modal-tabs button { color:#625d70; }
+body:not(.dark) .repo-modal-tabs button.selected { color:#51428d; }

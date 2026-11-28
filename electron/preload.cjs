@@ -1,0 +1,10 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("ezgit", {
+  authStatus: () => ipcRenderer.invoke("auth:status"),
+  startLogin: () => ipcRenderer.invoke("auth:start"),
+  pollLogin: (deviceCode) => ipcRenderer.invoke("auth:poll", deviceCode),
+  logout: () => ipcRenderer.invoke("auth:logout"),
+  githubRequest: (path) => ipcRenderer.invoke("github:request", path),
+  openExternal: (url) => ipcRenderer.invoke("app:open-external", url)
+});
