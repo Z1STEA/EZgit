@@ -15,7 +15,7 @@
 <div class="app-shell">
   <aside class="sidebar">
     <a class="brand" href="#home" data-page="home"><span class="brand-mark">e</span><span>ezgit</span><small>BETA</small></a>
-    <div class="profile-mini"><div class="avatar">W</div><div><b>Welcome back</b><span>Your workspace</span></div><i data-lucide="chevron-down"></i></div>
+    <button class="profile-mini profile-trigger" id="profileConnect" type="button" title="Connect or view your GitHub account"><span class="avatar">W</span><span class="profile-details"><b>Welcome back</b><span>Your workspace</span></span><i data-lucide="chevron-down"></i></button>
     <div class="nav-label">YOUR SPACE</div>
     <nav class="main-nav">
       <button class="nav-item active" data-page="home"><i data-lucide="layout-dashboard"></i><span>Overview</span></button>
@@ -30,7 +30,7 @@
   </aside>
 
   <main class="main-area">
-    <header class="topbar"><div class="mobile-brand"><span class="brand-mark">e</span> ezgit</div><div class="breadcrumb">Workspace <i data-lucide="chevron-right"></i> <b id="crumb">Overview</b></div><div class="top-actions"><label class="searchbox"><i data-lucide="search"></i><input id="search" placeholder="Find a project..."></label><button class="round-button" id="theme" title="Toggle theme"><i data-lucide="sun"></i></button><div class="avatar top-avatar">W</div></div></header>
+    <header class="topbar"><div class="mobile-brand"><span class="brand-mark">e</span> ezgit</div><div class="breadcrumb">Workspace <i data-lucide="chevron-right"></i> <b id="crumb">Overview</b></div><div class="top-actions"><label class="searchbox"><i data-lucide="search"></i><input id="search" placeholder="Find a project..."></label><button class="round-button" id="theme" title="Toggle theme"><i data-lucide="sun"></i></button><button class="avatar top-avatar profile-trigger" id="topProfileConnect" type="button" title="Connect or view GitHub account" aria-label="GitHub account">W</button></div></header>
 
     <section class="page show" id="home">
       <div class="hero-row"><div><div class="eyebrow"><span></span> YOUR CREATIVE WORKSPACE</div><h1>Good ideas deserve<br><em>a place to grow.</em></h1><p class="hero-copy">Your projects, all in one calm little corner.</p><div class="hero-actions"><button class="button-primary" data-page="projects"><i data-lucide="folder-plus"></i> Explore projects</button><button class="button-quiet" data-page="learn">How does this work? <i data-lucide="arrow-up-right"></i></button></div></div><div class="hero-art" aria-hidden="true"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-folder"><i data-lucide="folder-code"></i><span>your ideas</span></div><div class="art-chip chip-one"><i data-lucide="git-branch"></i></div><div class="art-chip chip-two"><i data-lucide="heart"></i></div><div class="art-spark spark-one">✦</div><div class="art-spark spark-two">✧</div></div></div>

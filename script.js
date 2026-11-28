@@ -1,4 +1,3 @@
-
 const projects = [];
 
 const lessons = [
@@ -32,10 +31,8 @@ let activeRepo = null;
 let activeRepoTab = 'commits';
 let loginTimer = null;
 
-function refreshIcons() {
-  if (window.lucide) {
-    window.lucide.createIcons();
-  }
+function refreshIcons(){
+  if(window.lucide) window.lucide.createIcons();
 }
 
 function escapeHtml(value = '') {
@@ -48,7 +45,7 @@ function escapeHtml(value = '') {
   }[char]));
 }
 
-function showToast(message) {
+function showToast(message){
   const toast = $('#toast');
   toast.textContent = message;
   toast.classList.add('show');
@@ -58,8 +55,8 @@ function showToast(message) {
   }, 2600);
 }
 
-function goToPage(id) {
-  if (!pageNames[id]) return;
+function goToPage(id){
+  if(!pageNames[id]) return;
 
   $$('.page').forEach(section => {
     section.classList.toggle('show', section.id === id);
@@ -77,18 +74,21 @@ function goToPage(id) {
   });
 }
 
-/* THEME */
+// THEME
 
-function setTheme(dark) {
+function setTheme(dark){
   const useDark = Boolean(dark);
 
   document.body.classList.toggle('dark', useDark);
-  document.documentElement.style.colorScheme = useDark ? 'dark' : 'light';
-  document.documentElement.dataset.theme = useDark ? 'dark' : 'light';
 
-  $('#theme').innerHTML = `
-    <i data-lucide="${useDark ? 'sun' : 'moon'}"></i>
-  `;
+  document.documentElement.style.colorScheme =
+    useDark ? 'dark' : 'light';
+
+  document.documentElement.dataset.theme =
+    useDark ? 'dark' : 'light';
+
+  $('#theme').innerHTML =
+    `<i data-lucide="${useDark ? 'sun' : 'moon'}"></i>`;
 
   $('#theme').setAttribute(
     'aria-label',
@@ -99,10 +99,11 @@ function setTheme(dark) {
   $('#darkMode')?.classList.toggle('selected', useDark);
 
   try {
-    localStorage.setItem('ezgit-theme', useDark ? 'dark' : 'light');
-  } catch (error) {
-    // Theme still works for this session.
-  }
+    localStorage.setItem(
+      'ezgit-theme',
+      useDark ? 'dark' : 'light'
+    );
+  } catch {}
 
   refreshIcons();
 }
@@ -118,23 +119,24 @@ let savedTheme = 'dark';
 
 try {
   savedTheme = localStorage.getItem('ezgit-theme') || 'dark';
-} catch (error) {
-  savedTheme = 'dark';
-}
+} catch {}
 
 setTheme(savedTheme !== 'light');
 
-/* GITHUB REPOSITORIES */
+// PROJECT CARDS
 
-function projectCard(repo) {
+function projectCard(repo){
   const language = repo.language || 'Other';
 
-  const description = repo.description ||
-    'A GitHub project without a description yet.';
+  const description =
+    repo.description || 'A GitHub project without a description yet.';
 
   const updated = new Date(repo.updated_at).toLocaleDateString(
     undefined,
-    {month:'short', day:'numeric'}
+    {
+      month: 'short',
+      day: 'numeric'
+    }
   );
 
   const fullName = `${repo.owner.login}/${repo.name}`;
@@ -162,7 +164,9 @@ function projectCard(repo) {
         <span class="language-tag">${escapeHtml(language)}</span>
       </div>
 
-      <p class="project-desc">${escapeHtml(description)}</p>
+      <p class="project-desc">
+        ${escapeHtml(description)}
+      </p>
 
       <div class="project-foot">
         <span>
@@ -179,22 +183,33 @@ function projectCard(repo) {
   `;
 }
 
-function renderRepositories(repos) {
+function renderRepositories(repos){
   projects.splice(0, projects.length, ...repos);
 
   const markup = repos.map(projectCard).join('');
 
-  $('#homeCards').innerHTML = repos.slice(0, 3)
-    .map(projectCard)
-    .join('');
+  $('#homeCards').innerHTML =
+    repos.slice(0, 3).map(projectCard).join('');
 
   $('#allCards').innerHTML = markup ||
-    '<div class="empty-state"><h3>No repositories found</h3><p>There are no repositories available for this account.</p></div>';
+    `
+      <div class="empty-state">
+        <h3>No repositories found</h3>
+        <p>There are no repositories available for this account.</p>
+      </div>
+    `;
 
   $('#favCards').innerHTML =
-    '<div class="empty-state"><h3>Favourites are coming next</h3><p>Your real GitHub repositories are connected. Favourite syncing is the next feature.</p></div>';
+    `
+      <div class="empty-state">
+        <h3>Favourites are coming next</h3>
+        <p>Your real GitHub repositories are connected. Favourite syncing is the next feature.</p>
+      </div>
+    `;
 
-  $('#repoCount').textContent = String(repos.length).padStart(2, '0');
+  $('#repoCount').textContent =
+    String(repos.length).padStart(2, '0');
+
   $('#navProjectCount').textContent = repos.length;
   $('#resultCount').textContent = `${repos.length} repositories`;
   $('#favCount').textContent = '—';
@@ -202,9 +217,9 @@ function renderRepositories(repos) {
   refreshIcons();
 }
 
-/* CONNECTION STATUS */
+// GITHUB CONNECTION STATUS
 
-function setConnectionUI(connected, user) {
+function setConnectionUI(connected, user){
   currentUser = user || null;
 
   const label = $('#connectionLabel');
@@ -214,32 +229,36 @@ function setConnectionUI(connected, user) {
   const avatar = $('.top-avatar');
   const mini = $('.profile-mini');
 
-  if (connected && user) {
+  if(connected && user){
     label.textContent = `Connected as @${user.login}`;
+
     area.classList.add('connected');
 
     connect.hidden = true;
     disconnect.hidden = false;
 
-    if (avatar) {
+    if(avatar){
       avatar.innerHTML = `
         <img
           src="${escapeHtml(user.avatar_url)}"
           alt=""
-          style="width:100%;height:100%;object-fit:cover;border-radius:50%"
+          style="width:100%;height:100%;object-fit:cover;border-radius:13px"
         >
       `;
     }
 
-    if (mini) {
-      mini.querySelector('b').textContent = user.name || user.login;
-      mini.querySelector('span').textContent = `@${user.login}`;
+    if(mini){
+      mini.querySelector('b').textContent =
+        user.name || user.login;
+
+      mini.querySelector('.profile-details > span').textContent =
+        `@${user.login}`;
 
       mini.querySelector('.avatar').innerHTML = `
         <img
           src="${escapeHtml(user.avatar_url)}"
           alt=""
-          style="width:100%;height:100%;object-fit:cover;border-radius:50%"
+          style="width:100%;height:100%;object-fit:cover;border-radius:13px"
         >
       `;
     }
@@ -249,16 +268,17 @@ function setConnectionUI(connected, user) {
 
   } else {
     label.textContent = 'Not connected';
+
     area.classList.remove('connected');
 
     connect.hidden = false;
     disconnect.hidden = true;
 
-    if (avatar) avatar.textContent = 'W';
+    if(avatar) avatar.textContent = 'W';
 
-    if (mini) {
+    if(mini){
       mini.querySelector('b').textContent = 'Welcome back';
-      mini.querySelector('span').textContent = 'Your workspace';
+      mini.querySelector('.profile-details > span').textContent = 'Your workspace';
       mini.querySelector('.avatar').textContent = 'W';
     }
 
@@ -269,10 +289,10 @@ function setConnectionUI(connected, user) {
   }
 }
 
-/* SECURE GITHUB API CONNECTION */
+// GITHUB API
 
-async function github(path) {
-  if (!window.ezgit?.githubRequest) {
+async function github(path){
+  if(!window.ezgit?.githubRequest){
     throw new Error(
       'GitHub integration is available in the EZGit desktop app. Please launch it with npm run desktop:dev.'
     );
@@ -281,7 +301,7 @@ async function github(path) {
   return window.ezgit.githubRequest(path);
 }
 
-async function loadGithubData() {
+async function loadGithubData(){
   try {
     const repos = await github(
       '/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member'
@@ -294,7 +314,7 @@ async function loadGithubData() {
 
     const recent = [];
 
-    for (const repo of repos.slice(0, 3)) {
+    for(const repo of repos.slice(0, 3)){
       recent.push({
         name: repo.full_name,
         updated: repo.updated_at
@@ -329,120 +349,462 @@ async function loadGithubData() {
           <p>Repository updated</p>
         </div>
 
-        <time>${new Date(item.updated).toLocaleDateString()}</time>
+        <time>
+          ${new Date(item.updated).toLocaleDateString()}
+        </time>
       </div>
     `).join('');
 
     refreshIcons();
 
-  } catch (error) {
+  } catch(error){
     $('#apiResult').textContent = error.message;
     showToast(error.message);
   }
 }
 
-async function refreshAuth() {
+async function refreshAuth(){
   try {
     const status = await window.ezgit.authStatus();
 
     setConnectionUI(status.connected, status.user);
 
-    if (status.connected) {
+    if(status.connected){
       await loadGithubData();
-    } else if (status.expired) {
+    } else if(status.expired){
       showToast('Your GitHub session expired. Please connect again.');
     }
 
-  } catch (error) {
+  } catch(error){
     setConnectionUI(false, null);
     showToast(error.message);
   }
 }
 
-/* GITHUB DEVICE SIGN-IN */
+// CENTRED GITHUB SIGN-IN POPUP
 
-async function connectGithub() {
+function ensureGithubModal(){
+  if($('#githubAuthModal')) return;
+
+  const styles = `
+    #githubAuthModal {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: none;
+      place-items: center;
+      padding: 22px;
+      background: rgba(12,10,19,.76);
+      backdrop-filter: blur(10px);
+    }
+
+    #githubAuthModal.open {
+      display: grid;
+    }
+
+    #githubAuthModal .auth-card {
+      position: relative;
+      width: min(100%, 470px);
+      padding: 34px;
+      border: 1px solid rgba(180,158,255,.24);
+      border-radius: 26px;
+      background: var(--panel,#292638);
+      color: var(--ink,#f5f1ff);
+      box-shadow: 0 28px 100px rgba(0,0,0,.48);
+      text-align: center;
+      animation: authPop .2s ease-out;
+    }
+
+    #githubAuthModal .auth-close {
+      position: absolute;
+      right: 16px;
+      top: 16px;
+      width: 36px;
+      height: 36px;
+      border: 0;
+      border-radius: 50%;
+      background: rgba(160,145,190,.13);
+      color: inherit;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    #githubAuthModal .auth-symbol {
+      width: 62px;
+      height: 62px;
+      margin: 4px auto 18px;
+      border-radius: 20px;
+      display: grid;
+      place-items: center;
+      background: rgba(151,125,255,.17);
+      color: #b6a1ff;
+    }
+
+    #githubAuthModal .auth-eyebrow {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      color: #a995ed;
+    }
+
+    #githubAuthModal h2 {
+      margin: 10px 0 8px;
+      font-size: 25px;
+      line-height: 1.25;
+    }
+
+    #githubAuthModal .auth-description {
+      margin: 0 auto;
+      color: var(--muted,#b7aecb);
+      font-size: 14px;
+      line-height: 1.65;
+      max-width: 350px;
+    }
+
+    #githubAuthModal .auth-code {
+      margin: 24px 0 12px;
+      padding: 18px 12px;
+      border: 1px dashed rgba(174,151,255,.48);
+      border-radius: 17px;
+      background: rgba(143,119,220,.10);
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: 7px;
+      color: var(--ink,#fff);
+      user-select: all;
+    }
+
+    #githubAuthModal .auth-copy {
+      width: 100%;
+      justify-content: center;
+      margin-bottom: 15px;
+    }
+
+    #githubAuthModal .auth-copy:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    #githubAuthModal .auth-status {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      color: var(--muted,#b7aecb);
+      font-size: 13px;
+      min-height: 22px;
+    }
+
+    #githubAuthModal .auth-status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #a995ed;
+      box-shadow: 0 0 0 4px rgba(169,149,237,.12);
+      flex-shrink: 0;
+    }
+
+    #githubAuthModal .auth-foot {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(170,155,195,.16);
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--muted,#b7aecb);
+    }
+
+    #githubAuthModal .auth-foot strong {
+      color: var(--ink,#fff);
+    }
+
+    @keyframes authPop {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(.98);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @media(max-width:520px) {
+      #githubAuthModal .auth-card {
+        padding: 28px 20px;
+      }
+
+      #githubAuthModal .auth-code {
+        font-size: 28px;
+        letter-spacing: 5px;
+      }
+    }
+  `;
+
+  const style = document.createElement('style');
+  style.id = 'githubAuthModalStyles';
+  style.textContent = styles;
+  document.head.appendChild(style);
+
+  const modal = document.createElement('div');
+
+  modal.id = 'githubAuthModal';
+
+  modal.innerHTML = `
+    <article
+      class="auth-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="githubAuthTitle"
+    >
+      <button
+        class="auth-close"
+        id="githubAuthClose"
+        aria-label="Close sign-in window"
+      >
+        <i data-lucide="x"></i>
+      </button>
+
+      <div class="auth-symbol">
+        <i data-lucide="github" style="width:30px;height:30px"></i>
+      </div>
+
+      <div class="auth-eyebrow">
+        SECURE GITHUB CONNECTION
+      </div>
+
+      <h2 id="githubAuthTitle">
+        Connect your GitHub
+      </h2>
+
+      <p class="auth-description" id="githubAuthDescription">
+        Preparing your secure sign-in code.
+        This window will show you exactly what to do.
+      </p>
+
+      <div class="auth-code" id="githubAuthCode">
+        •••• ••••
+      </div>
+
+      <button
+        class="button-primary auth-copy"
+        id="githubAuthCopy"
+        disabled
+      >
+        <i data-lucide="copy"></i>
+        Copy code
+      </button>
+
+      <div class="auth-status" id="githubAuthStatus">
+        <span class="auth-status-dot"></span>
+        <span>Starting secure sign-in…</span>
+      </div>
+
+      <div class="auth-foot">
+        1. Copy the code above.<br>
+        2. Enter it on the GitHub page that opens.<br>
+        3. Review and approve <strong>EZGit</strong>.
+      </div>
+    </article>
+  `;
+
+  document.body.appendChild(modal);
+
+  $('#githubAuthClose').addEventListener(
+    'click',
+    closeGithubModal
+  );
+
+  modal.addEventListener('click', event => {
+    if(event.target === modal){
+      closeGithubModal();
+    }
+  });
+
+  $('#githubAuthCopy').addEventListener('click', async () => {
+    const code = $('#githubAuthCode').textContent.trim();
+
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('Sign-in code copied. Paste it on GitHub.');
+    } catch {
+      const field = document.createElement('textarea');
+
+      field.value = code;
+
+      document.body.appendChild(field);
+      field.select();
+
+      document.execCommand('copy');
+
+      field.remove();
+
+      showToast('Sign-in code copied. Paste it on GitHub.');
+    }
+  });
+
+  refreshIcons();
+}
+
+function openGithubModal(){
+  ensureGithubModal();
+
+  $('#githubAuthModal').classList.add('open');
+
+  $('#githubAuthCode').textContent = '•••• ••••';
+  $('#githubAuthCopy').disabled = true;
+
+  $('#githubAuthStatus').innerHTML = `
+    <span class="auth-status-dot"></span>
+    <span>Starting secure sign-in…</span>
+  `;
+
+  $('#githubAuthDescription').textContent =
+    'Preparing your secure sign-in code. This window will show you exactly what to do.';
+}
+
+function closeGithubModal(){
+  $('#githubAuthModal')?.classList.remove('open');
+}
+
+function updateGithubModal(session){
+  $('#githubAuthCode').textContent = session.user_code;
+
+  $('#githubAuthCopy').disabled = false;
+
+  $('#githubAuthDescription').textContent =
+    'Enter this one-time code on GitHub to approve EZGit. The GitHub page should have opened in your browser.';
+
+  $('#githubAuthStatus').innerHTML = `
+    <span class="auth-status-dot"></span>
+    <span>Waiting for your approval on GitHub…</span>
+  `;
+
+  refreshIcons();
+}
+
+function setGithubModalStatus(message){
+  const status = $('#githubAuthStatus');
+
+  if(status){
+    status.innerHTML = `
+      <span class="auth-status-dot"></span>
+      <span>${escapeHtml(message)}</span>
+    `;
+  }
+}
+
+// GITHUB DEVICE LOGIN
+
+async function connectGithub(){
   const button = $('#connectGithub');
 
+  if(loginTimer){
+    showToast('A GitHub sign-in is already in progress.');
+    openGithubModal();
+    return;
+  }
+
+  openGithubModal();
+
   button.disabled = true;
-  button.textContent = 'Starting secure sign-in…';
+  button.textContent = 'Waiting for GitHub approval…';
 
   try {
     const session = await window.ezgit.startLogin();
 
-    await window.ezgit.openExternal(session.verification_uri);
+    if(!session?.user_code || !session?.device_code){
+      throw new Error(
+        'GitHub did not return a sign-in code. Please try again.'
+      );
+    }
 
-    $('#apiResult').innerHTML = `
-      <div class="repo-data-row">
-        <div class="repo-data-icon">
-          <i data-lucide="shield-check"></i>
-        </div>
+    // Display the code in the centre popup.
+    updateGithubModal(session);
 
-        <div>
-          <b>Finish signing in to GitHub</b>
+    $('#apiResult').textContent =
+      'GitHub sign-in is waiting for your approval.';
 
-          <small>
-            Enter this one-time code on the GitHub page:
-          </small>
+    // Open GitHub after the code is visible.
+    window.ezgit.openExternal(session.verification_uri)
+      .catch(error => {
+        setGithubModalStatus(
+          'Your code is ready. Please open github.com/login/device manually.'
+        );
 
-          <h2 style="letter-spacing:4px;margin:10px 0">
-            ${escapeHtml(session.user_code)}
-          </h2>
+        showToast(
+          `Could not open GitHub automatically: ${error.message}`
+        );
+      });
 
-          <small>
-            EZGit is waiting for your approval.
-            This code expires in ${Math.floor(session.expires_in / 60)} minutes.
-          </small>
-        </div>
-      </div>
-    `;
-
-    refreshIcons();
+    const startedAt = Date.now();
 
     let interval = (session.interval || 5) * 1000;
-    let elapsed = 0;
 
-    if (loginTimer) clearInterval(loginTimer);
+    const resetButton = () => {
+      button.disabled = false;
 
-    loginTimer = setInterval(async () => {
-      elapsed += interval;
+      button.innerHTML =
+        '<i data-lucide="github"></i> Connect GitHub';
 
-      if (elapsed > session.expires_in * 1000) {
-        clearInterval(loginTimer);
+      refreshIcons();
+    };
+
+    const poll = async () => {
+      if(Date.now() - startedAt >= session.expires_in * 1000){
         loginTimer = null;
 
-        button.disabled = false;
-        button.innerHTML = '<i data-lucide="github"></i> Connect GitHub';
+        resetButton();
 
-        refreshIcons();
+        setGithubModalStatus(
+          'This code has expired. Close this window and try again.'
+        );
+
         showToast('Sign-in code expired. Please try again.');
+
         return;
       }
 
       try {
-        const result = await window.ezgit.pollLogin(session.device_code);
+        const result = await window.ezgit.pollLogin(
+          session.device_code
+        );
 
-        if (result.status === 'complete') {
-          clearInterval(loginTimer);
+        if(result.status === 'complete'){
           loginTimer = null;
 
-          button.disabled = false;
+          resetButton();
+
+          setGithubModalStatus(
+            'Connected! Loading your GitHub repositories…'
+          );
 
           await refreshAuth();
 
+          window.setTimeout(closeGithubModal, 900);
+
           showToast('GitHub connected successfully!');
 
-        } else if (result.status === 'slow_down') {
-          interval += 5000;
+          return;
+        }
 
-        } else if (
+        if(result.status === 'slow_down'){
+          interval += 5000;
+        }
+
+        if(
           result.status === 'expired' ||
           result.status === 'denied'
-        ) {
-          clearInterval(loginTimer);
+        ){
           loginTimer = null;
 
-          button.disabled = false;
+          resetButton();
+
+          setGithubModalStatus(
+            result.status === 'denied'
+              ? 'You declined the GitHub authorization.'
+              : 'This code has expired. Please try again.'
+          );
 
           showToast(
             result.status === 'denied'
@@ -450,64 +812,97 @@ async function connectGithub() {
               : 'Sign-in code expired. Please try again.'
           );
 
-          refreshIcons();
+          return;
         }
 
-      } catch (error) {
-        clearInterval(loginTimer);
+        loginTimer = window.setTimeout(poll, interval);
+
+      } catch(error){
         loginTimer = null;
 
-        button.disabled = false;
+        resetButton();
+
+        setGithubModalStatus(
+          'We could not check the authorization. Please try again.'
+        );
 
         showToast(error.message);
-        refreshIcons();
       }
+    };
 
-    }, interval);
+    loginTimer = window.setTimeout(poll, interval);
 
-  } catch (error) {
+  } catch(error){
     button.disabled = false;
 
     button.innerHTML =
       '<i data-lucide="github"></i> Connect GitHub';
 
+    setGithubModalStatus(
+      error.message || 'Unable to start GitHub sign-in.'
+    );
+
+    $('#githubAuthCode').textContent = 'Not available';
+
     showToast(error.message);
+
     refreshIcons();
   }
 }
 
-$('#connectGithub').addEventListener('click', connectGithub);
+$('#connectGithub').addEventListener(
+  'click',
+  connectGithub
+);
 
-$('#disconnectGithub').addEventListener('click', async () => {
-  if (!confirm('Disconnect your GitHub account from EZGit?')) {
+// Both profile pictures are convenient GitHub connection/account entry points.
+function handleProfileClick(){
+  if(!currentUser){
+    connectGithub();
     return;
   }
 
-  if (loginTimer) {
-    clearInterval(loginTimer);
-    loginTimer = null;
-  }
-
-  await window.ezgit.logout();
-
-  setConnectionUI(false, null);
-
-  showToast('GitHub disconnected. Your local EZGit data remains.');
-});
-
-/* REPOSITORY DETAILS */
-
-function relativeDate(value) {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-
-  return date.toLocaleString();
+  showToast(`Connected to GitHub as @${currentUser.login}`);
 }
 
-async function openRepository(fullName) {
+$('#profileConnect')?.addEventListener('click', handleProfileClick);
+$('#topProfileConnect')?.addEventListener('click', handleProfileClick);
+
+// DISCONNECT GITHUB
+
+$('#disconnectGithub').addEventListener(
+  'click',
+  async () => {
+    if(!confirm('Disconnect your GitHub account from EZGit?')){
+      return;
+    }
+
+    if(loginTimer){
+      clearTimeout(loginTimer);
+      loginTimer = null;
+    }
+
+    await window.ezgit.logout();
+
+    setConnectionUI(false, null);
+
+    showToast(
+      'GitHub disconnected. Your local EZGit data remains.'
+    );
+  }
+);
+
+// REPOSITORY INFORMATION
+
+function relativeDate(value){
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleString();
+}
+
+async function openRepository(fullName){
   const [owner, name] = fullName.split('/');
 
   activeRepo = {
@@ -528,8 +923,8 @@ async function openRepository(fullName) {
   await loadRepoTab('commits');
 }
 
-async function loadRepoTab(tab) {
-  if (!activeRepo) return;
+async function loadRepoTab(tab){
+  if(!activeRepo) return;
 
   activeRepoTab = tab;
 
@@ -558,7 +953,7 @@ async function loadRepoTab(tab) {
       `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=20`
     );
 
-    if (tab === 'commits') {
+    if(tab === 'commits'){
       content.innerHTML = items.map(item => `
         <div class="repo-data-row">
           <div class="repo-data-icon">
@@ -566,19 +961,23 @@ async function loadRepoTab(tab) {
           </div>
 
           <div>
-            <b>${escapeHtml(item.commit.message.split('\n')[0])}</b>
+            <b>
+              ${escapeHtml(item.commit.message.split('\n')[0])}
+            </b>
 
             <small>
               ${escapeHtml(item.commit.author?.name || item.author?.login || 'Unknown author')}
               · ${relativeDate(item.commit.author?.date)}
             </small>
 
-            <small>${escapeHtml(item.sha.slice(0, 7))}</small>
+            <small>
+              ${escapeHtml(item.sha.slice(0, 7))}
+            </small>
           </div>
         </div>
       `).join('') || '<p>No save points found.</p>';
 
-    } else if (tab === 'branches') {
+    } else if(tab === 'branches'){
       content.innerHTML = items.map(item => `
         <div class="repo-data-row">
           <div class="repo-data-icon">
@@ -626,11 +1025,12 @@ async function loadRepoTab(tab) {
       `).join('') || '<p>No review requests found.</p>';
     }
 
-    $('#repoModalDescription').textContent = activeRepo.fullName;
+    $('#repoModalDescription').textContent =
+      activeRepo.fullName;
 
     refreshIcons();
 
-  } catch (error) {
+  } catch(error){
     content.textContent = error.message;
   }
 }
@@ -641,38 +1041,38 @@ $$('[data-repo-tab]').forEach(button => {
   });
 });
 
-/* PAGE AND REPOSITORY CLICK EVENTS */
+// NAVIGATION AND REPOSITORY CLICKING
 
 document.addEventListener('click', event => {
   const page = event.target.closest('[data-page]');
 
-  if (page) {
+  if(page){
     event.preventDefault();
     goToPage(page.dataset.page);
   }
 
   const repo = event.target.closest('[data-repo-fullname]');
 
-  if (repo) {
+  if(repo){
     openRepository(repo.dataset.repoFullname);
   }
 
-  if (
+  if(
     event.target.closest('#closeRepoModal') ||
     event.target.id === 'repoModal'
-  ) {
+  ){
     $('#repoModal').classList.remove('open');
   }
 
   const link = event.target.closest('[data-open-github]');
 
-  if (link) {
+  if(link){
     event.preventDefault();
     window.ezgit.openExternal(link.href);
   }
 });
 
-/* SEARCH AND FILTERS */
+// SEARCH
 
 $('#search').addEventListener('input', event => {
   const query = event.target.value.trim().toLowerCase();
@@ -684,6 +1084,8 @@ $('#search').addEventListener('input', event => {
   });
 });
 
+// FILTERS
+
 $$('[data-filter]').forEach(button => {
   button.addEventListener('click', () => {
     $$('[data-filter]').forEach(item => {
@@ -694,7 +1096,8 @@ $$('[data-filter]').forEach(button => {
 
     $$('#allCards .project-card').forEach(card => {
       card.hidden =
-        filter !== 'all' && card.dataset.language !== filter;
+        filter !== 'all' &&
+        card.dataset.language !== filter;
     });
   });
 });
@@ -709,12 +1112,14 @@ $('#addBranch')?.addEventListener('click', () => {
   );
 });
 
-/* LEARNING CENTRE */
+// LEARNING SECTION
 
-function openLesson(original) {
-  const lesson = lessons.find(item => item.original === original);
+function openLesson(original){
+  const lesson = lessons.find(
+    item => item.original === original
+  );
 
-  if (!lesson) return;
+  if(!lesson) return;
 
   $('#modalName').textContent = lesson.name;
 
@@ -722,11 +1127,11 @@ function openLesson(original) {
     `GitHub calls this: ${lesson.original}`;
 
   $('#modalDesc').textContent = lesson.description;
+
   $('#modalExample').textContent = lesson.example;
 
-  $('#modalIcon').innerHTML = `
-    <i data-lucide="${lesson.icon}"></i>
-  `;
+  $('#modalIcon').innerHTML =
+    `<i data-lucide="${lesson.icon}"></i>`;
 
   $('#modal').classList.add('open');
 
@@ -736,20 +1141,20 @@ function openLesson(original) {
 document.addEventListener('click', event => {
   const lesson = event.target.closest('[data-lesson]');
 
-  if (lesson) {
+  if(lesson){
     openLesson(lesson.dataset.lesson);
   }
 
   const toast = event.target.closest('[data-toast]');
 
-  if (toast) {
+  if(toast){
     showToast(toast.dataset.toast);
   }
 
-  if (
-    event.target.closest('#closeModal, #gotIt') ||
+  if(
+    event.target.closest('#closeModal,#gotIt') ||
     event.target.id === 'modal'
-  ) {
+  ){
     $('#modal').classList.remove('open');
   }
 });
@@ -765,19 +1170,22 @@ $('#learnCards').innerHTML = lessons.map(lesson => `
 
     <b>${escapeHtml(lesson.name)}</b>
 
-    <small>GitHub: ${escapeHtml(lesson.original)}</small>
+    <small>
+      GitHub: ${escapeHtml(lesson.original)}
+    </small>
 
     <p>${escapeHtml(lesson.description)}</p>
   </button>
 `).join('');
 
-/* EMPTY STATES BEFORE SIGN-IN */
+// EMPTY STATES
 
-function renderEmptyState() {
+function renderEmptyState(){
   $('#homeCards').innerHTML = `
     <div class="empty-state">
       <h3>Your projects will live here</h3>
       <p>Connect GitHub to load your repositories.</p>
+
       <button class="button-primary" data-page="projects">
         Go to projects
       </button>
@@ -809,12 +1217,13 @@ function renderEmptyState() {
   $('#resultCount').textContent = '0 repositories';
 }
 
-/* START EZGIT */
+// START EZGIT
 
 renderEmptyState();
+
 refreshIcons();
 
-if (window.ezgit) {
+if(window.ezgit){
   refreshAuth();
 } else {
   setConnectionUI(false, null);
