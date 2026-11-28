@@ -56,8 +56,7 @@ function projectCard(project) {
         </div>
 
         <button class="project-fav ${project.favourite ? 'on' : ''}"
-          data-favourite="${project.name}"
-          aria-label="Toggle favourite">
+          data-favourite="${project.name}" aria-label="Toggle favourite">
           <i data-lucide="heart"></i>
         </button>
       </div>
@@ -102,40 +101,29 @@ function renderProjects() {
   refreshIcons();
 }
 
-function activityMarkup(item) {
-  return `
+function renderActivity() {
+  $('#timeline').innerHTML = activities.slice(0, 3).map(item => `
     <div class="activity-item">
       <div class="activity-symbol">
         <i data-lucide="${item.icon}"></i>
       </div>
-
       <div class="activity-copy">
         <b>${item.title}</b>
         <span>${item.detail}</span>
       </div>
-
       <time class="activity-time">${item.time}</time>
     </div>
-  `;
-}
-
-function renderActivity() {
-  $('#timeline').innerHTML = activities
-    .slice(0, 3)
-    .map(activityMarkup)
-    .join('');
+  `).join('');
 
   $('#allTimeline').innerHTML = activities.map(item => `
     <div class="history-item">
       <div class="history-icon">
         <i data-lucide="${item.icon}"></i>
       </div>
-
       <div class="history-copy">
         <b>${item.title}</b>
         <p>${item.detail}</p>
       </div>
-
       <time>${item.time}</time>
     </div>
   `).join('');
@@ -160,10 +148,7 @@ function goToPage(id) {
     renderProjects();
   }
 
-  window.scrollTo({
-    top: 0,
-    behavior: 'smooth'
-  });
+  window.scrollTo({top:0, behavior:'smooth'});
 }
 
 function showToast(message) {
@@ -213,7 +198,6 @@ document.addEventListener('click', event => {
 
     if (project) {
       project.favourite = !project.favourite;
-
       renderProjects();
 
       showToast(
@@ -275,17 +259,16 @@ $('#addProject').addEventListener('click', () => {
   }
 
   projects.unshift({
-    name: 'A New Idea',
-    description: 'A fresh little space for something new.',
-    language: 'JavaScript',
-    cover: 'cover-1',
-    icon: 'lightbulb',
-    updated: 'Just added',
-    favourite: false
+    name:'A New Idea',
+    description:'A fresh little space for something new.',
+    language:'JavaScript',
+    cover:'cover-1',
+    icon:'lightbulb',
+    updated:'Just added',
+    favourite:false
   });
 
   renderProjects();
-
   showToast('Your new sample project is ready.');
 });
 
@@ -293,15 +276,29 @@ $('#addBranch').addEventListener('click', () => {
   showToast('Your sample Experiment Version is ready to explore.');
 });
 
+/* Theme controls */
+
 function setTheme(dark) {
   document.body.classList.toggle('dark', dark);
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 
   $('#theme').innerHTML = `
     <i data-lucide="${dark ? 'sun' : 'moon'}"></i>
   `;
 
+  $('#theme').setAttribute(
+    'aria-label',
+    dark ? 'Switch to light mode' : 'Switch to dark mode'
+  );
+
   $('#lightMode').classList.toggle('selected', !dark);
   $('#darkMode').classList.toggle('selected', dark);
+
+  try {
+    localStorage.setItem('ezgit-theme', dark ? 'dark' : 'light');
+  } catch (error) {
+    // Theme still works for this session if storage is unavailable.
+  }
 
   refreshIcons();
 }
@@ -317,6 +314,20 @@ $('#lightMode').addEventListener('click', () => {
 $('#darkMode').addEventListener('click', () => {
   setTheme(true);
 });
+
+/* Dark mode is the default */
+
+let savedTheme = 'dark';
+
+try {
+  savedTheme = localStorage.getItem('ezgit-theme') || 'dark';
+} catch (error) {
+  savedTheme = 'dark';
+}
+
+setTheme(savedTheme !== 'light');
+
+/* GitHub username search */
 
 $('#userForm').addEventListener('submit', async event => {
   event.preventDefault();
@@ -348,13 +359,10 @@ $('#userForm').addEventListener('submit', async event => {
         <div>
           <b>${user.name || user.login}</b>
           <br>
-
           <small>
             @${user.login} · ${user.public_repos} public projects · ${user.followers} followers
           </small>
-
           <br>
-
           <a href="${user.html_url}" target="_blank" rel="noopener">
             View GitHub profile ↗
           </a>
@@ -366,6 +374,8 @@ $('#userForm').addEventListener('submit', async event => {
   }
 });
 
+/* Learning cards */
+
 $('#learnCards').innerHTML = lessons.map(lesson => `
   <button class="learn-card" data-lesson="${lesson.original}">
     <span class="learn-card-icon">
@@ -373,12 +383,12 @@ $('#learnCards').innerHTML = lessons.map(lesson => `
     </span>
 
     <b>${lesson.name}</b>
-
     <small>GitHub: ${lesson.original}</small>
-
     <p>${lesson.description}</p>
   </button>
 `).join('');
+
+/* Initial display */
 
 renderProjects();
 renderActivity();
