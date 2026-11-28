@@ -149,3 +149,698 @@ body.dark .app-footer { color: #aaa3bd; }
   .three-steps b { font-size: 12px; }
   .three-steps small { font-size: 11px; }
 }
+
+/* EZGit readability and layout refinement */
+:root {
+  --bg: #1e1b29;
+  --surface: #292536;
+  --ink: #f4f0ff;
+  --muted: #c1bad2;
+  --line: #423b55;
+}
+
+body.dark {
+  background: #1e1b29;
+  color: #f4f0ff;
+  font-size: 15px;
+}
+
+/* Keep the top navigation aligned and prevent the breadcrumb/actions from drifting. */
+.main-area {
+  width: calc(100% - 246px);
+  max-width: none;
+  min-width: 0;
+  margin-left: 246px;
+  padding: 0 42px;
+}
+
+.topbar {
+  width: 100%;
+  min-height: 76px;
+  height: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 14px 0;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 13px;
+  color: #c5bdd8;
+  font-size: 15px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.breadcrumb svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: #9385d8;
+}
+
+.breadcrumb b {
+  color: #f5f1ff;
+  font-weight: 800;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  gap: 12px;
+}
+
+.searchbox {
+  width: min(230px, 24vw);
+  min-width: 165px;
+  height: 42px;
+  font-size: 14px;
+}
+
+.searchbox input,
+.searchbox input::placeholder {
+  font-size: 14px;
+}
+
+.round-button {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+}
+
+/* Give review cards readable hierarchy and comfortable spacing. */
+.review-intro {
+  gap: 22px;
+  padding: 25px 28px;
+  min-height: 132px;
+  border: 1px solid #49415f;
+  background: #302b41;
+}
+
+.review-intro b {
+  display: block;
+  color: #f7f3ff;
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.review-intro p {
+  color: #c8c0d9;
+  font-size: 15px;
+  line-height: 1.65;
+  margin-top: 9px;
+}
+
+.review-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+.review-card {
+  min-width: 0;
+  padding: 24px;
+  border-radius: 20px;
+  background: #292536;
+  border-color: #49415f;
+}
+
+.review-status {
+  color: #d4cde3;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.review-status span {
+  width: 9px;
+  height: 9px;
+  margin-right: 9px;
+}
+
+.review-avatar {
+  width: 52px;
+  height: 52px;
+  margin-top: 18px;
+  border-radius: 17px;
+  display: grid;
+  place-items: center;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.review-card h3 {
+  color: #f7f3ff;
+  font-size: 20px;
+  line-height: 1.35;
+  margin: 16px 0 7px;
+}
+
+.review-card > p {
+  color: #c8c0d9;
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.change-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 17px 0 20px;
+}
+
+.change-chips span {
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.review-card .button-secondary {
+  min-height: 48px;
+  padding: 12px 18px;
+  font-size: 15px;
+  border-radius: 15px;
+}
+
+/* Improve the type scale across the rest of the app as well. */
+.eyebrow { font-size: 12px; }
+.nav-item { font-size: 14px; }
+.nav-label { font-size: 11px; }
+.profile-mini b, .side-help b { font-size: 14px; }
+.profile-mini span, .side-help p { font-size: 13px; }
+.section-heading h2 { font-size: 22px; }
+.section-heading p { font-size: 14px; }
+.button-primary, .button-secondary, .button-quiet, .text-link { font-size: 14px; }
+.project-meta h3 { font-size: 17px; }
+.project-desc { font-size: 14px; }
+.project-foot { font-size: 12px; }
+.stat-card>div:nth-child(2) span { font-size: 13px; }
+.stat-card>small { font-size: 12px; }
+.activity-copy b { font-size: 15px; }
+.activity-copy span, .activity-time { font-size: 13px; }
+.learn-card b { font-size: 17px; }
+.learn-card small { font-size: 13px; }
+.learn-card p { font-size: 14px; }
+.settings-copy b { font-size: 16px; }
+.settings-copy span { font-size: 14px; }
+.app-footer { font-size: 12px; }
+
+@media (max-width: 1120px) {
+  .main-area {
+    width: calc(100% - 220px);
+    margin-left: 220px;
+    padding: 0 26px;
+  }
+}
+
+@media (max-width: 760px) {
+  .main-area {
+    width: calc(100% - 66px);
+    margin-left: 66px;
+    padding: 0 16px;
+  }
+
+  .topbar {
+    min-height: 66px;
+    gap: 10px;
+  }
+
+  .breadcrumb { display: none; }
+  .mobile-brand { display: flex; }
+  .top-actions { gap: 7px; }
+  .searchbox { width: min(190px, 35vw); min-width: 110px; }
+  .review-grid { grid-template-columns: 1fr; }
+  .review-card { padding: 20px; }
+  .review-card h3 { font-size: 18px; }
+  .review-card > p, .review-intro p { font-size: 14px; }
+}
+
+/* Final spacing and navigation alignment pass */
+.main-area {
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.topbar {
+  min-height: 84px;
+  padding: 16px 0;
+  align-items: center;
+}
+
+.breadcrumb {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.breadcrumb > i,
+.breadcrumb > svg {
+  display: block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin: 0 2px;
+}
+
+.top-actions {
+  min-height: 44px;
+  align-items: center;
+}
+
+/* Give the learning page more breathing room. */
+#learn.page {
+  padding-top: 46px;
+  padding-bottom: 64px;
+}
+
+.learn-welcome {
+  min-height: 270px;
+  padding: 42px 46px;
+  gap: 34px;
+  border-radius: 24px;
+  align-items: center;
+}
+
+.learn-welcome > div:first-child {
+  min-width: 0;
+  max-width: 650px;
+  flex: 1 1 560px;
+}
+
+.learn-welcome h1 {
+  margin-top: 18px;
+  margin-bottom: 16px;
+  font-size: clamp(36px, 4.2vw, 52px);
+  line-height: 1.16;
+  letter-spacing: -1.9px;
+}
+
+.learn-welcome > div > p {
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+}
+
+.learn-art {
+  flex: 0 0 190px;
+  margin: 0 8px 0 0;
+}
+
+#learn .section-heading {
+  margin-top: 38px;
+  margin-bottom: 22px;
+}
+
+#learn .section-heading h2 {
+  margin-top: 9px;
+  margin-bottom: 7px;
+  font-size: 26px;
+}
+
+#learn .section-heading p {
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.learn-grid {
+  gap: 18px;
+}
+
+.learn-card {
+  min-height: 205px;
+  padding: 22px;
+  border-radius: 20px;
+  text-align: left;
+}
+
+.learn-card b {
+  display: block;
+  margin-top: 16px;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.learn-card small {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.learn-card p {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+/* Consistent dark surfaces and readable text on the learning page. */
+body.dark .learn-welcome {
+  background: linear-gradient(115deg, #302b42, #342b3b);
+  border: 1px solid #49415f;
+}
+
+body.dark .learn-welcome .eyebrow {
+  color: #d0c6ef;
+}
+
+body.dark .learn-welcome > div > p {
+  color: #d0c9df;
+}
+
+body.dark .learn-card {
+  background: #292638;
+  border-color: #49415f;
+}
+
+body.dark .learn-card b {
+  color: #f7f3ff;
+}
+
+body.dark .learn-card small,
+body.dark .learn-card p {
+  color: #c9c2d8;
+}
+
+/* Compact navigation for narrower desktop windows and mobile screens. */
+@media (max-width: 900px) {
+  .sidebar {
+    width: 66px;
+    padding: 18px 8px;
+  }
+
+  .sidebar .brand {
+    justify-content: center;
+    padding: 0 0 22px;
+  }
+
+  .sidebar .brand > span:not(.brand-mark),
+  .sidebar .brand small,
+  .profile-mini div:nth-child(2),
+  .profile-mini > i,
+  .nav-label,
+  .nav-item span,
+  .side-help,
+  .connection,
+  .sidebar-bottom > .nav-item {
+    display: none;
+  }
+
+  .profile-mini {
+    justify-content: center;
+    padding: 5px 0;
+    margin-bottom: 18px;
+    border: 0;
+    background: transparent;
+  }
+
+  .nav-item {
+    justify-content: center;
+    padding: 12px 0;
+  }
+
+  .main-area {
+    width: calc(100% - 66px);
+    margin-left: 66px;
+    padding: 0 22px;
+  }
+
+  .breadcrumb {
+    display: none;
+  }
+
+  .mobile-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    font-size: 18px;
+    font-weight: 800;
+    color: #f5f1ff;
+  }
+
+  .mobile-brand .brand-mark {
+    width: 32px;
+    height: 32px;
+    font-size: 21px;
+  }
+
+  .topbar {
+    min-height: 76px;
+    gap: 16px;
+  }
+
+  .top-actions {
+    margin-left: auto;
+  }
+
+  #learn.page {
+    padding-top: 34px;
+  }
+
+  .learn-welcome {
+    padding: 32px 30px;
+    min-height: 235px;
+  }
+
+  .learn-art {
+    flex-basis: 140px;
+    transform: scale(.82);
+    transform-origin: center right;
+    margin-right: -12px;
+  }
+}
+
+@media (max-width: 560px) {
+  .main-area {
+    padding: 0 16px;
+  }
+
+  .topbar {
+    min-height: 68px;
+    padding: 10px 0;
+  }
+
+  .mobile-brand {
+    font-size: 16px;
+  }
+
+  .searchbox {
+    width: 40px;
+    min-width: 40px;
+    padding: 0 11px;
+  }
+
+  .searchbox input {
+    display: none;
+  }
+
+  .learn-welcome {
+    display: block;
+    min-height: 0;
+    padding: 30px 24px 34px;
+  }
+
+  .learn-welcome > div:first-child {
+    max-width: none;
+  }
+
+  .learn-welcome h1 {
+    font-size: clamp(31px, 8vw, 40px);
+    line-height: 1.17;
+    letter-spacing: -1.4px;
+  }
+
+  .learn-welcome > div > p {
+    font-size: 15px;
+  }
+
+  .learn-art {
+    display: none;
+  }
+
+  #learn .section-heading {
+    margin-top: 32px;
+    margin-bottom: 20px;
+  }
+
+  #learn .section-heading h2 {
+    font-size: 24px;
+  }
+
+  .learn-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .learn-card {
+    min-height: 175px;
+    padding: 20px;
+  }
+}
+
+/* FINAL TOPBAR LAYOUT FIX — keep the sidebar and workspace header in one grid. */
+@media (min-width: 761px) {
+  .app-shell {
+    display: block !important;
+    min-height: 100vh;
+  }
+
+  .sidebar {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    width: 246px !important;
+    min-width: 246px !important;
+    height: 100vh !important;
+    z-index: 20 !important;
+  }
+
+  .main-area {
+    display: block !important;
+    width: calc(100% - 246px) !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    margin: 0 0 0 246px !important;
+    padding: 0 42px !important;
+    box-sizing: border-box !important;
+  }
+
+  .topbar {
+    position: relative !important;
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 82px !important;
+    min-height: 82px !important;
+    max-height: 82px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 24px !important;
+    box-sizing: border-box !important;
+    border-bottom: 1px solid #403b52 !important;
+  }
+
+  .breadcrumb {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 14px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 15px !important;
+    line-height: 1.4 !important;
+    white-space: nowrap !important;
+  }
+
+  .breadcrumb svg {
+    display: block !important;
+    width: 17px !important;
+    height: 17px !important;
+    flex: 0 0 17px !important;
+    margin: 0 !important;
+  }
+
+  .breadcrumb b {
+    display: inline-block !important;
+    margin: 0 !important;
+    line-height: 1.4 !important;
+  }
+
+  .mobile-brand {
+    display: none !important;
+  }
+
+  .top-actions {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 12px !important;
+    height: 100% !important;
+    margin: 0 !important;
+  }
+
+  .searchbox {
+    display: flex !important;
+    flex: 0 1 260px !important;
+    width: 260px !important;
+    min-width: 190px !important;
+    height: 44px !important;
+    margin: 0 !important;
+    align-items: center !important;
+  }
+
+  .round-button,
+  .top-avatar {
+    display: grid !important;
+    flex: 0 0 44px !important;
+    width: 44px !important;
+    height: 44px !important;
+    margin: 0 !important;
+    place-items: center !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .sidebar {
+    width: 66px !important;
+  }
+
+  .main-area {
+    width: calc(100% - 66px) !important;
+    margin-left: 66px !important;
+    padding: 0 16px !important;
+  }
+
+  .topbar {
+    width: 100% !important;
+    min-height: 68px !important;
+    height: 68px !important;
+    max-height: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+  }
+
+  .breadcrumb {
+    display: none !important;
+  }
+
+  .mobile-brand {
+    display: flex !important;
+    align-items: center !important;
+    flex: 0 0 auto !important;
+    gap: 9px !important;
+    margin: 0 !important;
+  }
+
+  .top-actions {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    flex: 1 1 auto !important;
+    gap: 8px !important;
+    margin: 0 !important;
+  }
+}
