@@ -1,7 +1,10 @@
-const { app, BrowserWindow, ipcMain, safeStorage, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, safeStorage, shell, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const https = require("https");
+const { execFile } = require("child_process");
+const { promisify } = require("util");
+const execFileAsync = promisify(execFile);
 
 /*
   EZGit GitHub OAuth Device Flow
@@ -16,6 +19,7 @@ const ACCESS_TOKEN_URL = "https://github.com/login/oauth/access_token";
 const API_ROOT = "https://api.github.com";
 
 let mainWindow;
+let activeProjectPath = null;
 
 function requestJson(url, options = {}) {
   return new Promise((resolve, reject) => {
@@ -205,6 +209,156 @@ ipcMain.handle("github:request", async (_event, apiPath) => {
     throw new Error(response.data.message || `GitHub request failed (${response.status}).`);
   }
   return response.data;
+});
+
+
+/* Local Git support. Git is run with execFile (not a shell), so folder names
+   and file names are passed as arguments rather than executable commands. */
+ipcMain.handle("git:choose-folder", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Choose a project folder",
+    properties: ["openDirectory"]
+  });
+
+  if (result.canceled || !result.filePaths.length) {
+    return { canceled: true };
+  }
+
+  activeProjectPath = result.filePaths[0];
+  return {
+    canceled: false,
+    folderPath: activeProjectPath,
+    folderName: path.basename(activeProjectPath)
+  };
+});
+
+ipcMain.handle("git:status", async () => {
+  if (!activeProjectPath) {
+    throw new Error("Choose a project folder first.");
+  }
+
+  let rootPath;
+  try {
+    const rootResult = await execFileAsync("git", [
+      "-C", activeProjectPath, "rev-parse", "--show-toplevel"
+    ], { windowsHide: true, maxBuffer: 1024 * 1024 });
+    rootPath = rootResult.stdout.trim();
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      throw new Error("Git could not be found. Check that Git for Windows is installed and available in PATH.");
+    }
+    return {
+      isRepo: false,
+      folderPath: activeProjectPath,
+      folderName: path.basename(activeProjectPath),
+      branch: null,
+      files: []
+    };
+  }
+
+  const result = await execFileAsync("git", [
+    "-C", rootPath, "status", "--short", "--branch", "--untracked-files=all"
+  ], { windowsHide: true, maxBuffer: 5 * 1024 * 1024 });
+
+  const lines = result.stdout.split(/\r?\n/).filter(Boolean);
+  const branchLine = lines.shift() || "";
+  const branch = branchLine.startsWith("## ")
+    ? branchLine.slice(3).split("...")[0].split(" ")[0]
+    : "Unknown branch";
+
+  const files = lines.map(line => {
+    const code = line.slice(0, 2);
+    const filePath = line.slice(3).replace(/^"|"$/g, "");
+    let state = "modified";
+
+    if (code === "??") state = "untracked";
+    else if (code.includes("A")) state = "added";
+    else if (code.includes("D")) state = "deleted";
+    else if (code.includes("R")) state = "renamed";
+
+    return { code, state, path: filePath };
+  });
+
+  return {
+    isRepo: true,
+    folderPath: rootPath,
+    folderName: path.basename(rootPath),
+    branch,
+    files
+  };
+});
+
+
+/* Create a local Save Point (Git commit) for the selected project.
+   All changed files are staged first. The commit message is passed as one
+   argument to Git; it is never executed through a shell. */
+ipcMain.handle("git:commit", async (_event, commitMessage) => {
+  if (!activeProjectPath) {
+    throw new Error("Open a local project folder first.");
+  }
+
+  if (typeof commitMessage !== "string") {
+    throw new Error("Enter a message for this Save Point.");
+  }
+
+  const message = commitMessage.trim();
+  if (!message) {
+    throw new Error("Enter a short message before creating a Save Point.");
+  }
+  if (message.length > 200) {
+    throw new Error("Keep the Save Point message under 200 characters.");
+  }
+
+  let rootPath;
+  try {
+    const rootResult = await execFileAsync("git", [
+      "-C", activeProjectPath, "rev-parse", "--show-toplevel"
+    ], { windowsHide: true, maxBuffer: 1024 * 1024 });
+    rootPath = rootResult.stdout.trim();
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      throw new Error("Git could not be found. Check that Git for Windows is installed and available in PATH.");
+    }
+    throw new Error("This folder is not a Git project yet.");
+  }
+
+  const status = await execFileAsync("git", [
+    "-C", rootPath, "status", "--porcelain"
+  ], { windowsHide: true, maxBuffer: 5 * 1024 * 1024 });
+
+  if (!status.stdout.trim()) {
+    throw new Error("There are no changes to save. Your project is already up to date.");
+  }
+
+  await execFileAsync("git", [
+    "-C", rootPath, "add", "--all"
+  ], { windowsHide: true, maxBuffer: 5 * 1024 * 1024 });
+
+  try {
+    const result = await execFileAsync("git", [
+      "-C", rootPath, "commit", "-m", message
+    ], { windowsHide: true, maxBuffer: 5 * 1024 * 1024 });
+
+    return {
+      success: true,
+      folderPath: rootPath,
+      message,
+      output: result.stdout.trim()
+    };
+  } catch (error) {
+    const detail = String(error.stderr || error.message || "");
+    if (/user\\.name|user\\.email|Author identity unknown/i.test(detail)) {
+      throw new Error(
+        "Git needs your author details before it can create a Save Point. " +
+        "Open PowerShell and run: git config --global user.name \"Your Name\" " +
+        "and git config --global user.email \"you@example.com\". Then try again."
+      );
+    }
+    if (/nothing to commit/i.test(detail)) {
+      throw new Error("There are no changes to save.");
+    }
+    throw new Error(detail.trim() || "Git could not create this Save Point.");
+  }
 });
 
 ipcMain.handle("app:open-external", async (_event, url) => {

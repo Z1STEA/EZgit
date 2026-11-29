@@ -1269,3 +1269,128 @@ body:not(.dark) .topbar {
   border-top: 0 !important;
   box-shadow: none !important;
 }
+
+
+/* Local Git workspace */
+.local-git-panel {
+  margin-top: 24px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.local-git-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.local-git-heading h2 {
+  margin: 6px 0 4px;
+  color: var(--ink);
+  font-size: 21px;
+}
+.local-git-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.local-git-summary {
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: 13px;
+}
+.local-git-empty { display: flex; align-items: center; gap: 10px; }
+.local-git-empty svg { width: 19px; height: 19px; color: var(--purple); }
+.local-git-details { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.local-git-details strong { color: var(--ink); font-size: 14px; }
+.local-git-details code { color: var(--muted); font-family: inherit; overflow-wrap: anywhere; }
+.local-git-branch { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 20px; background: rgba(137,119,223,.14); color: var(--purple); }
+.local-git-files { display: grid; gap: 8px; margin-top: 12px; }
+.local-git-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); color: var(--ink); font-size: 13px; }
+.local-git-file-name { min-width: 0; overflow-wrap: anywhere; }
+.local-git-file-state { flex: 0 0 auto; padding: 4px 8px; border-radius: 20px; background: var(--surface-soft); color: var(--muted); font-size: 11px; text-transform: capitalize; }
+.local-git-file-state.added, .local-git-file-state.untracked { background: #244438; color: #9ce0bd; }
+.local-git-file-state.deleted { background: #493138; color: #f0a5a5; }
+.local-git-empty-state { padding: 13px; border-radius: 11px; background: var(--surface-raised); color: var(--muted); font-size: 13px; }
+.local-git-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.local-git-refresh { padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; }
+.local-git-refresh:hover { background: var(--surface-raised); color: var(--ink); }
+@media (max-width: 600px) {
+  .local-git-heading { align-items: flex-start; flex-direction: column; }
+  .local-git-heading > button { width: 100%; }
+  .local-git-panel { padding: 16px; }
+  .local-git-details { align-items: flex-start; flex-direction: column; }
+}
+body:not(.dark) .local-git-panel { background: #fff; border-color: #e5e0ef; }
+body:not(.dark) .local-git-summary,
+body:not(.dark) .local-git-empty-state { background: #f8f7fc; border-color: #e5e0ef; }
+body:not(.dark) .local-git-file { background: #fff; border-color: #e5e0ef; }
+body:not(.dark) .local-git-file-state.added,
+body:not(.dark) .local-git-file-state.untracked { background: #e5f4ec; color: #27664a; }
+body:not(.dark) .local-git-file-state.deleted { background: #fae9e9; color: #9b454b; }
+
+
+/* Local Save Point controls */
+.local-git-commit {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-raised);
+}
+.local-git-commit[hidden] { display: none !important; }
+.local-git-commit > label {
+  display: block;
+  margin-bottom: 9px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+.local-git-commit-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.local-git-commit-row input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+.local-git-commit-row input::placeholder { color: var(--subtle); }
+.local-git-commit-row button { flex: 0 0 auto; }
+.local-git-commit > p {
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.local-git-commit button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+body:not(.dark) .local-git-commit {
+  background: #f8f7fc;
+  border-color: #e5e0ef;
+}
+body:not(.dark) .local-git-commit-row input {
+  background: #fff;
+  border-color: #e2deed;
+  color: #29243a;
+}
+@media (max-width: 600px) {
+  .local-git-commit-row { align-items: stretch; flex-direction: column; }
+  .local-git-commit-row button { width: 100%; }
+}
