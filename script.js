@@ -1485,4 +1485,3 @@ if(window.ezgit){
 } else {
   setConnectionUI(false, null);
 }
-//...
