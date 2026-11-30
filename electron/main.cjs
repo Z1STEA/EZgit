@@ -5,6 +5,7 @@ const https = require("https");
 const { execFile } = require("child_process");
 const { promisify } = require("util");
 const execFileAsync = promisify(execFile);
+const { uploadCurrentBranch } = require("./git-upload.cjs");
 
 /*
   EZGit GitHub OAuth Device Flow
@@ -262,9 +263,14 @@ ipcMain.handle("git:status", async () => {
 
   const lines = result.stdout.split(/\r?\n/).filter(Boolean);
   const branchLine = lines.shift() || "";
-  const branch = branchLine.startsWith("## ")
-    ? branchLine.slice(3).split("...")[0].split(" ")[0]
-    : "Unknown branch";
+  const sync = readBranchLine(branchLine);
+
+  // Is this project linked to GitHub (or another remote)?
+  let hasRemote = false;
+  try {
+    const remoteResult = await execFileAsync("git", ["-C", rootPath, "remote"], { windowsHide: true });
+    hasRemote = Boolean(remoteResult.stdout.trim());
+  } catch {}
 
   const files = lines.map(line => {
     const code = line.slice(0, 2);
@@ -283,10 +289,48 @@ ipcMain.handle("git:status", async () => {
     isRepo: true,
     folderPath: rootPath,
     folderName: path.basename(rootPath),
-    branch,
+    branch: sync.branch || "No Experiment Version",
+    detached: sync.detached,
+    noCommits: sync.noCommits,
+    hasRemote,
+    upstream: sync.upstream,
+    upstreamGone: sync.upstreamGone,
+    ahead: sync.ahead,
+    behind: sync.behind,
     files
   };
 });
+
+/* Reads the first line of "git status --short --branch", for example:
+   "## main...origin/main [ahead 1, behind 2]"
+   "## No commits yet on main"
+   "## HEAD (no branch)" */
+function readBranchLine(branchLine) {
+  const info = { branch: null, detached: false, noCommits: false, upstream: null, upstreamGone: false, ahead: 0, behind: 0 };
+  if (!branchLine.startsWith("## ")) return info;
+  const header = branchLine.slice(3);
+
+  const newProject = header.match(/^(?:No commits yet on|Initial commit on) (.+)$/);
+  if (newProject) {
+    info.branch = newProject[1];
+    info.noCommits = true;
+    return info;
+  }
+  if (header.startsWith("HEAD (no branch)")) {
+    info.detached = true;
+    return info;
+  }
+
+  const parts = header.match(/^(.+?)(?:\.\.\.(\S+))?(?: \[(.+)\])?$/);
+  if (!parts) return info;
+  info.branch = parts[1];
+  info.upstream = parts[2] || null;
+  const flags = parts[3] || "";
+  info.upstreamGone = /gone/.test(flags);
+  info.ahead = Number((flags.match(/ahead (\d+)/) || [])[1] || 0);
+  info.behind = Number((flags.match(/behind (\d+)/) || [])[1] || 0);
+  return info;
+}
 
 
 /* Create a local Save Point (Git commit) for the selected project.
@@ -347,7 +391,7 @@ ipcMain.handle("git:commit", async (_event, commitMessage) => {
     };
   } catch (error) {
     const detail = String(error.stderr || error.message || "");
-    if (/user\\.name|user\\.email|Author identity unknown/i.test(detail)) {
+    if (/user\.name|user\.email|Author identity unknown/i.test(detail)) {
       throw new Error(
         "Git needs your author details before it can create a Save Point. " +
         "Open PowerShell and run: git config --global user.name \"Your Name\" " +
@@ -359,6 +403,34 @@ ipcMain.handle("git:commit", async (_event, commitMessage) => {
     }
     throw new Error(detail.trim() || "Git could not create this Save Point.");
   }
+});
+
+/* Upload Changes (GitHub term: Push) for the selected project.
+   The renderer sends no arguments: the folder comes from the folder the user
+   chose, and the token is read here in the main process and never returned. */
+ipcMain.handle("git:push", async () => {
+  if (!activeProjectPath) {
+    throw new Error("Open a local project folder first.");
+  }
+
+  let rootPath;
+  try {
+    const rootResult = await execFileAsync("git", [
+      "-C", activeProjectPath, "rev-parse", "--show-toplevel"
+    ], { windowsHide: true, maxBuffer: 1024 * 1024 });
+    rootPath = rootResult.stdout.trim();
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      throw new Error("Git could not be found. Check that Git for Windows is installed and available in PATH.");
+    }
+    throw new Error("This folder is not a Git project yet.");
+  }
+
+  return uploadCurrentBranch({
+    rootPath,
+    token: readToken(),
+    askpassFolder: app.getPath("userData")
+  });
 });
 
 ipcMain.handle("app:open-external", async (_event, url) => {

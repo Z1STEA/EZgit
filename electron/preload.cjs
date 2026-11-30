@@ -9,5 +9,6 @@ contextBridge.exposeInMainWorld("ezgit", {
   openExternal: (url) => ipcRenderer.invoke("app:open-external", url),
   chooseLocalFolder: () => ipcRenderer.invoke("git:choose-folder"),
   localGitStatus: () => ipcRenderer.invoke("git:status"),
-  localGitCommit: (message) => ipcRenderer.invoke("git:commit", message)
+  localGitCommit: (message) => ipcRenderer.invoke("git:commit", message),
+  localGitPush: () => ipcRenderer.invoke("git:push")
 });

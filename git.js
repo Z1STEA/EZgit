@@ -5,11 +5,65 @@ const localGitFiles = document.querySelector('#localGitFiles');
 const localGitCommit = document.querySelector('#localGitCommit');
 const localGitCommitMessage = document.querySelector('#localGitCommitMessage');
 const createLocalGitCommit = document.querySelector('#createLocalGitCommit');
+const localGitActions = document.querySelector('#localGitActions');
+const refreshLocalGit = document.querySelector('#refreshLocalGit');
+const localGitSyncInfo = document.querySelector('#localGitSyncInfo');
+const pushLocalGit = document.querySelector('#pushLocalGit');
+
+// Beginner-friendly names for each kind of file change.
+const localGitStateLabels = {
+  modified: 'Changed',
+  added: 'New file',
+  deleted: 'Removed',
+  untracked: 'Not tracked yet',
+  renamed: 'Renamed'
+};
 
 function localGitMessage(message) {
   localGitSummary.innerHTML = `<div class="local-git-empty">${message}</div>`;
   localGitFiles.innerHTML = '';
   localGitCommit.hidden = true;
+  showUploadState(null);
+}
+
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? '' : 's'}`;
+}
+
+/* Shows how this project compares with GitHub, and whether Upload Changes is available.
+   Pass null to hide everything (for example when no Git project is open). */
+function showUploadState(result) {
+  pushLocalGit.hidden = true;
+  localGitSyncInfo.textContent = '';
+  if (!result || !result.isRepo) return;
+
+  if (result.noCommits) {
+    localGitSyncInfo.textContent = 'Create your first Save Point. After that you can upload it to GitHub.';
+    return;
+  }
+  if (result.detached) {
+    localGitSyncInfo.textContent = 'You are not on an Experiment Version right now, so uploading is turned off.';
+    return;
+  }
+  if (!result.hasRemote) {
+    localGitSyncInfo.textContent = 'This project is not linked to GitHub yet, so there is nowhere to upload to.';
+    return;
+  }
+
+  const notes = [];
+  if (!result.upstream || result.upstreamGone) {
+    notes.push('This Experiment Version is not on GitHub yet. Upload Changes will add it.');
+    pushLocalGit.hidden = false;
+  } else if (result.ahead > 0) {
+    notes.push(`${plural(result.ahead, 'Save Point')} waiting to upload.`);
+    pushLocalGit.hidden = false;
+  } else {
+    notes.push('Everything is uploaded to GitHub.');
+  }
+  if (result.behind > 0) {
+    notes.push(`GitHub has ${plural(result.behind, 'newer Save Point')} that ${result.behind === 1 ? 'is' : 'are'} not on your computer yet.`);
+  }
+  localGitSyncInfo.textContent = notes.join(' ');
 }
 
 function escapeLocalGit(value = '') {
@@ -28,6 +82,8 @@ async function refreshLocalGitStatus() {
 
   try {
     const result = await window.ezgit.localGitStatus();
+    // A folder has been chosen, so the "Check project changes" button can be shown.
+    localGitActions.hidden = false;
 
     if (!result.isRepo) {
       localGitSummary.innerHTML = `
@@ -37,17 +93,20 @@ async function refreshLocalGitStatus() {
         </div>`;
       localGitFiles.innerHTML = `
         <div class="local-git-empty-state">
-          This folder is not a Git project yet. It may be a normal folder, or Git has not been set up in it.
-          We can add Git initialization as a later feature.
+          This folder is not a Git project yet, so EZGit can't track its changes.
+          Try choosing the main folder of your project, the one that contains the hidden .git folder.
         </div>`;
       localGitCommit.hidden = true;
+      showUploadState(null);
       return;
     }
+
+    showUploadState(result);
 
     localGitSummary.innerHTML = `
       <div class="local-git-details">
         <strong>${escapeLocalGit(result.folderName)}</strong>
-        <span class="local-git-branch"><i data-lucide="git-branch"></i>${escapeLocalGit(result.branch)}</span>
+        <span class="local-git-branch" title="GitHub term: Branch"><i data-lucide="git-branch"></i>Current Experiment Version: ${escapeLocalGit(result.branch)}</span>
         <code>${escapeLocalGit(result.folderPath)}</code>
       </div>`;
 
@@ -58,7 +117,7 @@ async function refreshLocalGitStatus() {
       localGitFiles.innerHTML = result.files.map(file => `
         <div class="local-git-file">
           <span class="local-git-file-name">${escapeLocalGit(file.path)}</span>
-          <span class="local-git-file-state ${escapeLocalGit(file.state)}">${escapeLocalGit(file.state)}</span>
+          <span class="local-git-file-state ${escapeLocalGit(file.state)}">${escapeLocalGit(localGitStateLabels[file.state] || file.state)}</span>
         </div>`).join('');
       localGitCommit.hidden = false;
     }
@@ -90,6 +149,36 @@ localGitButton?.addEventListener('click', async () => {
     localGitButton.disabled = false;
     localGitButton.innerHTML = '<i data-lucide="folder-open"></i> Open project folder';
     if (window.lucide) window.lucide.createIcons();
+  }
+});
+
+// Re-read the project's changes (for example after editing files in VS Code).
+refreshLocalGit?.addEventListener('click', () => {
+  refreshLocalGitStatus();
+});
+
+// Upload Changes (GitHub term: Push). Only says "uploaded" when Git reports success.
+pushLocalGit?.addEventListener('click', async () => {
+  if (!window.ezgit?.localGitPush) {
+    showToast('Uploading is available in the EZGit desktop app.');
+    return;
+  }
+
+  pushLocalGit.disabled = true;
+  refreshLocalGit.disabled = true;
+  pushLocalGit.innerHTML = '<i data-lucide="loader-circle"></i> Uploading…';
+  if (window.lucide) window.lucide.createIcons();
+
+  try {
+    const result = await window.ezgit.localGitPush();
+    showToast(result.message);
+  } catch (error) {
+    showToast(error.message || 'Could not upload your changes.');
+  } finally {
+    pushLocalGit.disabled = false;
+    refreshLocalGit.disabled = false;
+    pushLocalGit.innerHTML = '<i data-lucide="upload"></i> Upload Changes';
+    await refreshLocalGitStatus();
   }
 });
 

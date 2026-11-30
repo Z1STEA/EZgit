@@ -1273,7 +1273,7 @@ body:not(.dark) .topbar {
 
 /* Local Git workspace */
 .local-git-panel {
-  margin-top: 24px;
+  margin: 24px 0 32px;
   padding: 22px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1318,9 +1318,13 @@ body:not(.dark) .topbar {
 .local-git-file-state.added, .local-git-file-state.untracked { background: #244438; color: #9ce0bd; }
 .local-git-file-state.deleted { background: #493138; color: #f0a5a5; }
 .local-git-empty-state { padding: 13px; border-radius: 11px; background: var(--surface-raised); color: var(--muted); font-size: 13px; }
-.local-git-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.local-git-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+.local-git-sync-info { margin-right: auto; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.local-git-sync-info:empty { display: none; }
 .local-git-refresh { padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; }
 .local-git-refresh:hover { background: var(--surface-raised); color: var(--ink); }
+.local-git-refresh small,
+.local-git-commit > label small { color: var(--subtle); font-weight: 600; }
 @media (max-width: 600px) {
   .local-git-heading { align-items: flex-start; flex-direction: column; }
   .local-git-heading > button { width: 100%; }
