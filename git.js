@@ -1,14 +1,24 @@
-// EZGit local project support — open a folder, view changes and create Save Points.
+// EZGit local project support: open a folder, view changes, create Save Points,
+// and Upload / Check for Updates / Load Changes with GitHub.
+// All Git work happens in Electron's main process (see electron/local-git.cjs).
 const localGitButton = document.querySelector('#openLocalProject');
 const localGitSummary = document.querySelector('#localGitSummary');
 const localGitFiles = document.querySelector('#localGitFiles');
 const localGitCommit = document.querySelector('#localGitCommit');
 const localGitCommitMessage = document.querySelector('#localGitCommitMessage');
 const createLocalGitCommit = document.querySelector('#createLocalGitCommit');
+const localGitCommitNote = document.querySelector('#localGitCommitNote');
+const toggleAllLocalGit = document.querySelector('#toggleAllLocalGit');
 const localGitActions = document.querySelector('#localGitActions');
-const refreshLocalGit = document.querySelector('#refreshLocalGit');
 const localGitSyncInfo = document.querySelector('#localGitSyncInfo');
+const refreshLocalGit = document.querySelector('#refreshLocalGit');
+const fetchLocalGit = document.querySelector('#fetchLocalGit');
+const pullLocalGit = document.querySelector('#pullLocalGit');
 const pushLocalGit = document.querySelector('#pushLocalGit');
+const abortMergeLocalGit = document.querySelector('#abortMergeLocalGit');
+
+// The most recent project status, used when creating a Save Point.
+let lastLocalGitStatus = null;
 
 // Beginner-friendly names for each kind of file change.
 const localGitStateLabels = {
@@ -16,33 +26,63 @@ const localGitStateLabels = {
   added: 'New file',
   deleted: 'Removed',
   untracked: 'Not tracked yet',
-  renamed: 'Renamed'
+  renamed: 'Renamed',
+  conflict: 'Needs review'
 };
 
-function localGitMessage(message) {
-  localGitSummary.innerHTML = `<div class="local-git-empty">${message}</div>`;
-  localGitFiles.innerHTML = '';
-  localGitCommit.hidden = true;
-  showUploadState(null);
+function escapeLocalGit(value = '') {
+  return String(value).replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[character]));
 }
 
 function plural(count, word) {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
-/* Shows how this project compares with GitHub, and whether Upload Changes is available.
+function refreshLocalGitIcons() {
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function localGitMessage(message) {
+  localGitSummary.innerHTML = `<div class="local-git-empty">${message}</div>`;
+  localGitFiles.innerHTML = '';
+  localGitCommit.hidden = true;
+  lastLocalGitStatus = null;
+  showSyncState(null);
+}
+
+
+/* ---------- Sync line and buttons (Upload / Check / Load / Undo) ---------- */
+
+/* Shows how this project compares with GitHub and which buttons make sense.
    Pass null to hide everything (for example when no Git project is open). */
-function showUploadState(result) {
+function showSyncState(result) {
   pushLocalGit.hidden = true;
+  fetchLocalGit.hidden = true;
+  pullLocalGit.hidden = true;
+  abortMergeLocalGit.hidden = true;
   localGitSyncInfo.textContent = '';
+  localGitSyncInfo.classList.remove('warning');
   if (!result || !result.isRepo) return;
+
+  // In the middle of combining (merging) changes from GitHub.
+  if (result.mergeInProgress) {
+    localGitSyncInfo.classList.add('warning');
+    localGitSyncInfo.textContent = result.conflictCount > 0
+      ? 'Some files have changes both on your computer and on GitHub. Open the files marked "Needs review" in VS Code, ' +
+        'keep the parts you want, remove the <<<<<<< ======= >>>>>>> lines and save. Then create a Save Point to finish combining.'
+      : 'All files are reviewed. Create a Save Point below to finish combining.';
+    abortMergeLocalGit.hidden = false;
+    return;
+  }
 
   if (result.noCommits) {
     localGitSyncInfo.textContent = 'Create your first Save Point. After that you can upload it to GitHub.';
     return;
   }
   if (result.detached) {
-    localGitSyncInfo.textContent = 'You are not on an Experiment Version right now, so uploading is turned off.';
+    localGitSyncInfo.textContent = 'You are not on an Experiment Version right now, so uploading and loading are turned off.';
     return;
   }
   if (!result.hasRemote) {
@@ -50,26 +90,67 @@ function showUploadState(result) {
     return;
   }
 
+  fetchLocalGit.hidden = false;
   const notes = [];
   if (!result.upstream || result.upstreamGone) {
     notes.push('This Experiment Version is not on GitHub yet. Upload Changes will add it.');
     pushLocalGit.hidden = false;
-  } else if (result.ahead > 0) {
-    notes.push(`${plural(result.ahead, 'Save Point')} waiting to upload.`);
-    pushLocalGit.hidden = false;
   } else {
-    notes.push('Everything is uploaded to GitHub.');
-  }
-  if (result.behind > 0) {
-    notes.push(`GitHub has ${plural(result.behind, 'newer Save Point')} that ${result.behind === 1 ? 'is' : 'are'} not on your computer yet.`);
+    if (result.ahead > 0) {
+      notes.push(`${plural(result.ahead, 'Save Point')} waiting to upload.`);
+      pushLocalGit.hidden = false;
+    }
+    if (result.behind > 0) {
+      notes.push(`GitHub has ${plural(result.behind, 'newer Save Point')} to load.`);
+      pullLocalGit.hidden = false;
+    }
+    if (!result.ahead && !result.behind) {
+      notes.push('Everything is uploaded. Use Check for Updates to see if GitHub has anything new.');
+    }
   }
   localGitSyncInfo.textContent = notes.join(' ');
 }
 
-function escapeLocalGit(value = '') {
-  return String(value).replace(/[&<>"']/g, character => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[character]));
+
+/* ---------- Changed files and Save Point area ---------- */
+
+function renderLocalGitFiles(result) {
+  const merging = result.mergeInProgress;
+  localGitFiles.innerHTML = result.files.map(file => {
+    const name = file.originalPath
+      ? `${escapeLocalGit(file.originalPath)} → ${escapeLocalGit(file.path)}`
+      : escapeLocalGit(file.path);
+    return `
+      <label class="local-git-file">
+        <input type="checkbox" class="local-git-file-check" data-path="${escapeLocalGit(file.path)}" checked ${merging ? 'disabled' : ''}
+          aria-label="Include ${escapeLocalGit(file.path)} in the Save Point">
+        <span class="local-git-file-name">${name}</span>
+        <span class="local-git-file-state ${escapeLocalGit(file.state)}">${escapeLocalGit(localGitStateLabels[file.state] || file.state)}</span>
+      </label>`;
+  }).join('');
+  updateCommitNote();
+}
+
+function tickedLocalGitPaths() {
+  return [...localGitFiles.querySelectorAll('.local-git-file-check:checked')].map(box => box.dataset.path);
+}
+
+/* Explains which files the next Save Point will include. */
+function updateCommitNote() {
+  const status = lastLocalGitStatus;
+  if (!status) return;
+  if (status.mergeInProgress) {
+    localGitCommitNote.textContent = 'This Save Point finishes combining, so it includes every file.';
+    toggleAllLocalGit.hidden = true;
+    return;
+  }
+  const ticked = tickedLocalGitPaths().length;
+  const total = status.files.length;
+  localGitCommitNote.textContent = ticked === total
+    ? `EZGit will include all ${plural(total, 'file')} in this Save Point. It stays on your computer until you upload it.`
+    : `EZGit will include ${ticked} of ${plural(total, 'file')} in this Save Point. The others stay as unsaved changes.`;
+  toggleAllLocalGit.hidden = total < 2;
+  toggleAllLocalGit.textContent = ticked === total ? 'Untick all' : 'Tick all';
 }
 
 async function refreshLocalGitStatus() {
@@ -78,14 +159,13 @@ async function refreshLocalGitStatus() {
     return;
   }
 
-  localGitMessage('Checking this project…');
-
   try {
     const result = await window.ezgit.localGitStatus();
     // A folder has been chosen, so the "Check project changes" button can be shown.
     localGitActions.hidden = false;
 
     if (!result.isRepo) {
+      lastLocalGitStatus = null;
       localGitSummary.innerHTML = `
         <div class="local-git-details">
           <strong>${escapeLocalGit(result.folderName)}</strong>
@@ -97,11 +177,12 @@ async function refreshLocalGitStatus() {
           Try choosing the main folder of your project, the one that contains the hidden .git folder.
         </div>`;
       localGitCommit.hidden = true;
-      showUploadState(null);
+      showSyncState(null);
       return;
     }
 
-    showUploadState(result);
+    lastLocalGitStatus = result;
+    showSyncState(result);
 
     localGitSummary.innerHTML = `
       <div class="local-git-details">
@@ -111,22 +192,21 @@ async function refreshLocalGitStatus() {
       </div>`;
 
     if (!result.files.length) {
-      localGitFiles.innerHTML = '<div class="local-git-empty-state">Your project is clean. There are no uncommitted changes.</div>';
+      localGitFiles.innerHTML = '<div class="local-git-empty-state">Your project is clean. There are no changes waiting to be saved.</div>';
       localGitCommit.hidden = true;
     } else {
-      localGitFiles.innerHTML = result.files.map(file => `
-        <div class="local-git-file">
-          <span class="local-git-file-name">${escapeLocalGit(file.path)}</span>
-          <span class="local-git-file-state ${escapeLocalGit(file.state)}">${escapeLocalGit(localGitStateLabels[file.state] || file.state)}</span>
-        </div>`).join('');
+      renderLocalGitFiles(result);
       localGitCommit.hidden = false;
     }
 
-    if (window.lucide) window.lucide.createIcons();
+    refreshLocalGitIcons();
   } catch (error) {
     localGitMessage(escapeLocalGit(error.message || 'Could not read this Git project.'));
   }
 }
+
+
+/* ---------- Buttons ---------- */
 
 localGitButton?.addEventListener('click', async () => {
   if (!window.ezgit?.chooseLocalFolder) {
@@ -141,6 +221,7 @@ localGitButton?.addEventListener('click', async () => {
     const result = await window.ezgit.chooseLocalFolder();
     if (!result.canceled) {
       localGitCommitMessage.value = '';
+      localGitMessage('Checking this project…');
       await refreshLocalGitStatus();
     }
   } catch (error) {
@@ -148,38 +229,75 @@ localGitButton?.addEventListener('click', async () => {
   } finally {
     localGitButton.disabled = false;
     localGitButton.innerHTML = '<i data-lucide="folder-open"></i> Open project folder';
-    if (window.lucide) window.lucide.createIcons();
+    refreshLocalGitIcons();
   }
 });
+
+/* Runs one GitHub action (Upload / Check / Load / Undo) with a busy state.
+   Shows Git's real result: EZGit never pretends something worked. */
+async function runLocalGitAction(button, busyText, action) {
+  const actionButtons = [refreshLocalGit, fetchLocalGit, pullLocalGit, pushLocalGit, abortMergeLocalGit, createLocalGitCommit];
+  const originalHtml = button.innerHTML;
+  actionButtons.forEach(item => { item.disabled = true; });
+  button.innerHTML = `<i data-lucide="loader-circle"></i> ${busyText}`;
+  refreshLocalGitIcons();
+
+  try {
+    const result = await action();
+    if (result?.message) showToast(result.message);
+  } catch (error) {
+    showToast(error.message || 'Something went wrong.');
+  } finally {
+    actionButtons.forEach(item => { item.disabled = false; });
+    button.innerHTML = originalHtml;
+    await refreshLocalGitStatus();
+  }
+}
 
 // Re-read the project's changes (for example after editing files in VS Code).
 refreshLocalGit?.addEventListener('click', () => {
   refreshLocalGitStatus();
 });
 
-// Upload Changes (GitHub term: Push). Only says "uploaded" when Git reports success.
-pushLocalGit?.addEventListener('click', async () => {
-  if (!window.ezgit?.localGitPush) {
-    showToast('Uploading is available in the EZGit desktop app.');
-    return;
-  }
+// Check for Updates (GitHub term: Fetch). Never changes the user's files.
+fetchLocalGit?.addEventListener('click', () => {
+  if (!window.ezgit?.localGitFetch) return showToast('Checking for updates is available in the EZGit desktop app.');
+  runLocalGitAction(fetchLocalGit, 'Checking…', () => window.ezgit.localGitFetch());
+});
 
-  pushLocalGit.disabled = true;
-  refreshLocalGit.disabled = true;
-  pushLocalGit.innerHTML = '<i data-lucide="loader-circle"></i> Uploading…';
-  if (window.lucide) window.lucide.createIcons();
+// Load Changes (GitHub term: Pull).
+pullLocalGit?.addEventListener('click', () => {
+  if (!window.ezgit?.localGitPull) return showToast('Loading changes is available in the EZGit desktop app.');
+  runLocalGitAction(pullLocalGit, 'Loading…', () => window.ezgit.localGitPull());
+});
 
-  try {
-    const result = await window.ezgit.localGitPush();
-    showToast(result.message);
-  } catch (error) {
-    showToast(error.message || 'Could not upload your changes.');
-  } finally {
-    pushLocalGit.disabled = false;
-    refreshLocalGit.disabled = false;
-    pushLocalGit.innerHTML = '<i data-lucide="upload"></i> Upload Changes';
-    await refreshLocalGitStatus();
-  }
+// Upload Changes (GitHub term: Push).
+pushLocalGit?.addEventListener('click', () => {
+  if (!window.ezgit?.localGitPush) return showToast('Uploading is available in the EZGit desktop app.');
+  runLocalGitAction(pushLocalGit, 'Uploading…', () => window.ezgit.localGitPush());
+});
+
+// Undo Load Changes (GitHub term: Abort merge). Asks first, because review work is lost.
+abortMergeLocalGit?.addEventListener('click', () => {
+  if (!window.ezgit?.localGitAbortMerge) return;
+  const sure = window.confirm(
+    'Undo Load Changes?\n\nYour files will go back to exactly how they were before you clicked Load Changes. ' +
+    'Any fixes you made to files marked "Needs review" will be lost.'
+  );
+  if (!sure) return;
+  runLocalGitAction(abortMergeLocalGit, 'Undoing…', () => window.ezgit.localGitAbortMerge());
+});
+
+// Ticking or unticking a file updates the note under the Save Point box.
+localGitFiles?.addEventListener('change', event => {
+  if (event.target.classList.contains('local-git-file-check')) updateCommitNote();
+});
+
+toggleAllLocalGit?.addEventListener('click', () => {
+  const boxes = [...localGitFiles.querySelectorAll('.local-git-file-check')];
+  const tickAll = boxes.some(box => !box.checked);
+  boxes.forEach(box => { box.checked = tickAll; });
+  updateCommitNote();
 });
 
 createLocalGitCommit?.addEventListener('click', async () => {
@@ -195,21 +313,29 @@ createLocalGitCommit?.addEventListener('click', async () => {
     return;
   }
 
+  // While finishing a Combine every file is included, so no list is sent.
+  const merging = Boolean(lastLocalGitStatus?.mergeInProgress);
+  const selectedPaths = merging ? null : tickedLocalGitPaths();
+  if (!merging && !selectedPaths.length) {
+    showToast('Tick at least one file to include in this Save Point.');
+    return;
+  }
+
   createLocalGitCommit.disabled = true;
   createLocalGitCommit.innerHTML = '<i data-lucide="loader-circle"></i> Saving…';
-  if (window.lucide) window.lucide.createIcons();
+  refreshLocalGitIcons();
 
   try {
-    const result = await window.ezgit.localGitCommit(message);
+    const result = await window.ezgit.localGitCommit(message, selectedPaths);
     localGitCommitMessage.value = '';
-    showToast('Save Point created successfully!');
+    showToast(result.message || 'Save Point created successfully!');
     await refreshLocalGitStatus();
   } catch (error) {
     showToast(error.message || 'Could not create this Save Point.');
   } finally {
     createLocalGitCommit.disabled = false;
     createLocalGitCommit.innerHTML = '<i data-lucide="git-commit-horizontal"></i> Create Save Point';
-    if (window.lucide) window.lucide.createIcons();
+    refreshLocalGitIcons();
   }
 });
 

@@ -1,0 +1,586 @@
+/*
+  EZGit local Git operations. main.cjs calls these from its IPC handlers.
+
+  - This file has no Electron imports, so it can be tested with plain Node.
+  - Every Git command is run with execFile/spawn and an argument list (never a
+    shell), so folder names, file names and messages can never run as commands.
+  - Nothing here deletes or overwrites the user's work without Git's own safety
+    checks, and EZGit only reports success when Git reports success.
+
+  EZGit words used in messages:
+    Save Point = Commit, Experiment Version = Branch, Upload Changes = Push,
+    Load Changes = Pull, Check for Updates = Fetch, Combine = Merge.
+*/
+const { execFile, spawn } = require("child_process");
+const fs = require("fs");
+const path = require("path");
+const { promisify } = require("util");
+const execFileAsync = promisify(execFile);
+
+const GIT_OPTIONS = { windowsHide: true, maxBuffer: 10 * 1024 * 1024 };
+const NETWORK_TIMEOUT_MS = 2 * 60 * 1000;
+
+// Status codes Git uses for files with a conflict ("both changed").
+const CONFLICT_CODES = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"];
+
+
+/* ---------- Small helpers ---------- */
+
+function runGit(rootPath, args, extraOptions = {}) {
+  return execFileAsync("git", ["-C", rootPath, ...args], { ...GIT_OPTIONS, ...extraOptions });
+}
+
+/* Runs Git and returns its output, or null if the command failed. */
+async function tryGit(rootPath, args) {
+  try {
+    const result = await runGit(rootPath, args);
+    return result.stdout.trim();
+  } catch {
+    return null;
+  }
+}
+
+/* Runs Git and sends text to it (used for long lists of file names). */
+function runGitWithInput(rootPath, args, input) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("git", ["-C", rootPath, ...args], { windowsHide: true });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", chunk => { stdout += chunk; });
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", code => {
+      if (code === 0) return resolve({ stdout, stderr });
+      const error = new Error(stderr.trim() || `Git stopped with code ${code}.`);
+      error.stderr = stderr;
+      error.stdout = stdout;
+      reject(error);
+    });
+    child.stdin.end(input);
+  });
+}
+
+function gitMissingError() {
+  return new Error("Git could not be found. Check that Git for Windows is installed and available in PATH.");
+}
+
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/* Returns the top folder of the Git project, or null if the folder is not a Git project. */
+async function findRepoRoot(folderPath) {
+  try {
+    const result = await runGit(folderPath, ["rev-parse", "--show-toplevel"]);
+    return path.normalize(result.stdout.trim());
+  } catch (error) {
+    if (error.code === "ENOENT") throw gitMissingError();
+    return null;
+  }
+}
+
+async function listRemotes(rootPath) {
+  const output = await tryGit(rootPath, ["remote"]);
+  return (output || "").split(/\r?\n/).filter(Boolean);
+}
+
+async function isMergeInProgress(rootPath) {
+  return Boolean(await tryGit(rootPath, ["rev-parse", "-q", "--verify", "MERGE_HEAD"]));
+}
+
+/* The remote this Experiment Version uploads to / loads from. */
+async function chooseRemote(rootPath, branch, remotes) {
+  const configured = branch ? await tryGit(rootPath, ["config", "--get", `branch.${branch}.remote`]) : null;
+  if (configured && remotes.includes(configured)) return configured;
+  return remotes.includes("origin") ? "origin" : remotes[0];
+}
+
+
+/* ---------- Status (Check project changes) ---------- */
+
+/* Reads the first line of "git status --branch", for example:
+   "## main...origin/main [ahead 1, behind 2]", "## No commits yet on main", "## HEAD (no branch)" */
+function readBranchLine(branchLine) {
+  const info = { branch: null, detached: false, noCommits: false, upstream: null, upstreamGone: false, ahead: 0, behind: 0 };
+  if (!branchLine.startsWith("## ")) return info;
+  const header = branchLine.slice(3);
+
+  const newProject = header.match(/^(?:No commits yet on|Initial commit on) (.+)$/);
+  if (newProject) {
+    info.branch = newProject[1];
+    info.noCommits = true;
+    return info;
+  }
+  if (header.startsWith("HEAD (no branch)")) {
+    info.detached = true;
+    return info;
+  }
+
+  const parts = header.match(/^(.+?)(?:\.\.\.(\S+))?(?: \[(.+)\])?$/);
+  if (!parts) return info;
+  info.branch = parts[1];
+  info.upstream = parts[2] || null;
+  const flags = parts[3] || "";
+  info.upstreamGone = /gone/.test(flags);
+  info.ahead = Number((flags.match(/ahead (\d+)/) || [])[1] || 0);
+  info.behind = Number((flags.match(/behind (\d+)/) || [])[1] || 0);
+  return info;
+}
+
+function describeStatusCode(code) {
+  if (CONFLICT_CODES.includes(code)) return "conflict";
+  if (code === "??") return "untracked";
+  if (code.includes("R")) return "renamed";
+  if (code.includes("A")) return "added";
+  if (code.includes("D")) return "deleted";
+  return "modified";
+}
+
+/* Reads "git status --porcelain=v1 -z" output. "-z" keeps unusual file names
+   (spaces, accents) exactly as they are. Renamed files have two names. */
+function parseStatusOutput(output) {
+  const parts = output.split("\0");
+  let branchLine = "";
+  const files = [];
+  for (let index = 0; index < parts.length; index++) {
+    const entry = parts[index];
+    if (!entry) continue;
+    if (entry.startsWith("## ")) {
+      branchLine = entry;
+      continue;
+    }
+    const code = entry.slice(0, 2);
+    const filePath = entry.slice(3);
+    let originalPath = null;
+    if (code[0] === "R" || code[0] === "C") {
+      index++;
+      originalPath = parts[index] || null;
+    }
+    files.push({ code, state: describeStatusCode(code), path: filePath, originalPath });
+  }
+  return { branchLine, files };
+}
+
+async function readProjectStatus(rootPath) {
+  const result = await runGit(rootPath, ["status", "--porcelain=v1", "-z", "--branch", "--untracked-files=all"]);
+  const { branchLine, files } = parseStatusOutput(result.stdout);
+  const sync = readBranchLine(branchLine);
+  const remotes = await listRemotes(rootPath);
+  const mergeInProgress = await isMergeInProgress(rootPath);
+
+  return {
+    isRepo: true,
+    folderPath: rootPath,
+    folderName: path.basename(rootPath),
+    branch: sync.branch || "No Experiment Version",
+    detached: sync.detached,
+    noCommits: sync.noCommits,
+    hasRemote: remotes.length > 0,
+    upstream: sync.upstream,
+    upstreamGone: sync.upstreamGone,
+    ahead: sync.ahead,
+    behind: sync.behind,
+    mergeInProgress,
+    conflictCount: files.filter(file => file.state === "conflict").length,
+    files
+  };
+}
+
+
+/* ---------- Create Save Point (Commit) ---------- */
+
+function identityError() {
+  return new Error(
+    "Git needs your author details before it can create a Save Point. " +
+    "Open PowerShell and run: git config --global user.name \"Your Name\" " +
+    "and git config --global user.email \"you@example.com\". Then try again."
+  );
+}
+
+/* Files that still contain conflict markers (<<<<<<< / >>>>>>>) are not ready to save. */
+function findUnresolvedFiles(rootPath, conflictFiles) {
+  return conflictFiles.filter(file => {
+    try {
+      const text = fs.readFileSync(path.join(rootPath, file.path), "utf8");
+      return /^<{7}(?: |$)/m.test(text) && /^>{7}(?: |$)/m.test(text);
+    } catch {
+      return false; // The file was deleted, which is a valid way to resolve it.
+    }
+  });
+}
+
+/*
+  selectedPaths: an array of file paths the user ticked, or null for "all files".
+  Only paths that appear in the project's current status are accepted.
+*/
+async function createSavePoint(rootPath, commitMessage, selectedPaths) {
+  if (typeof commitMessage !== "string" || !commitMessage.trim()) {
+    throw new Error("Enter a short message before creating a Save Point.");
+  }
+  const message = commitMessage.trim();
+  if (message.length > 200) {
+    throw new Error("Keep the Save Point message under 200 characters.");
+  }
+
+  const status = await readProjectStatus(rootPath);
+  if (!status.files.length) {
+    throw new Error("There are no changes to save. Your project is already up to date.");
+  }
+
+  // Finishing a Combine (merge): every file is included, and conflicts must be fixed first.
+  if (status.mergeInProgress) {
+    const unresolved = findUnresolvedFiles(rootPath, status.files.filter(file => file.state === "conflict"));
+    if (unresolved.length) {
+      throw new Error(
+        "These files still have both versions marked inside them: " +
+        unresolved.map(file => file.path).join(", ") +
+        ". Open each one, keep the parts you want, remove the <<<<<<< ======= >>>>>>> lines, save, then try again."
+      );
+    }
+  }
+
+  let pathsToSave = null; // null means "all files"
+  let pathsToAdd = [];
+  let savedCount = status.files.length;
+  if (!status.mergeInProgress && Array.isArray(selectedPaths)) {
+    const allowed = new Map();
+    for (const file of status.files) allowed.set(file.path, file);
+
+    const chosen = [...new Set(selectedPaths.filter(item => typeof item === "string"))];
+    if (!chosen.length) {
+      throw new Error("Tick at least one file to include in this Save Point.");
+    }
+    const unknown = chosen.filter(item => !allowed.has(item));
+    if (unknown.length) {
+      throw new Error("Some files have changed since the list was shown. Click Check project changes and try again.");
+    }
+
+    if (chosen.length < status.files.length) {
+      savedCount = chosen.length;
+      pathsToSave = [];
+      pathsToAdd = [];
+      for (const item of chosen) {
+        const file = allowed.get(item);
+        pathsToSave.push(item);
+        if (file.originalPath) pathsToSave.push(file.originalPath); // a rename also removes the old name
+        // Only files with changes Git has not recorded yet need "git add".
+        // (Already-staged renames and deletions would make "git add" fail.)
+        if (file.code === "??" || file.code[1] !== " ") pathsToAdd.push(item);
+      }
+    }
+  }
+
+  try {
+    if (pathsToSave) {
+      // File names are sent through stdin (separated by NUL characters) and read
+      // literally, so they are never treated as options or patterns.
+      if (pathsToAdd.length) {
+        await runGitWithInput(rootPath, ["--literal-pathspecs", "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], pathsToAdd.join("\0"));
+      }
+      await runGitWithInput(rootPath, ["--literal-pathspecs", "commit", "-m", message, "--pathspec-from-file=-", "--pathspec-file-nul"], pathsToSave.join("\0"));
+    } else {
+      await runGit(rootPath, ["add", "--all"]);
+      await runGit(rootPath, ["commit", "-m", message]);
+    }
+  } catch (error) {
+    if (error.code === "ENOENT") throw gitMissingError();
+    const detail = String(error.stderr || error.message || "");
+    if (/user\.name|user\.email|Author identity unknown/i.test(detail)) throw identityError();
+    if (/nothing to commit|no changes added/i.test(detail)) throw new Error("There are no changes to save.");
+    throw new Error(detail.trim() || "Git could not create this Save Point.");
+  }
+
+  return {
+    success: true,
+    finishedCombine: status.mergeInProgress,
+    message: status.mergeInProgress
+      ? "Save Point created. Combining is finished."
+      : `Save Point created with ${plural(savedCount, "file")}.`
+  };
+}
+
+
+/* ---------- Signing in to GitHub for Upload / Check / Load ---------- */
+
+/*
+  For GitHub HTTPS remotes, Git asks a small helper script ("askpass") for a
+  username and password. The script prints two environment variables that EZGit
+  sets for one git process only. So the token is never put in the remote URL,
+  in command arguments, in Git's config, in logs, or sent to the renderer.
+  "-c credential.helper=" turns off saved Windows Git credentials for that one
+  command, so Git uses the account the user connected in EZGit.
+*/
+const ASKPASS_SCRIPT = [
+  "#!/bin/sh",
+  "# EZGit sign-in helper. Git runs this when GitHub asks for a username or password.",
+  "case \"$1\" in",
+  "  Username*) printf '%s\\n' \"$EZGIT_GIT_USERNAME\" ;;",
+  "  *) printf '%s\\n' \"$EZGIT_GIT_PASSWORD\" ;;",
+  "esac",
+  ""
+].join("\n");
+
+/* Writes the helper script into EZGit's app data folder (once) and returns its path. */
+function ensureAskpassScript(folder) {
+  const scriptPath = path.join(folder, "ezgit-askpass.sh");
+  let current = null;
+  try { current = fs.readFileSync(scriptPath, "utf8"); } catch {}
+  if (current !== ASKPASS_SCRIPT) {
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(scriptPath, ASKPASS_SCRIPT, { mode: 0o700 });
+  }
+  return scriptPath;
+}
+
+function isGitHubHttpsUrl(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && parsed.hostname.toLowerCase() === "github.com";
+  } catch {
+    return false;
+  }
+}
+
+/* Removes any "user:password@" part from URLs before showing Git's output. */
+function hideCredentials(text) {
+  return String(text || "").replace(/(https?:\/\/)[^\/\s@]+@/gi, "$1");
+}
+
+/* Builds the extra Git options and environment needed to talk to the remote. */
+async function prepareNetwork(rootPath, remoteName, token, askpassFolder) {
+  const remoteUrl = await tryGit(rootPath, ["remote", "get-url", remoteName]);
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
+  const configArgs = [];
+
+  if (remoteUrl && isGitHubHttpsUrl(remoteUrl)) {
+    if (!token) {
+      throw new Error("Connect your GitHub account first (use the profile button at the top right), then try again.");
+    }
+    configArgs.push("-c", "credential.helper=");
+    env.GIT_ASKPASS = ensureAskpassScript(askpassFolder);
+    env.EZGIT_GIT_USERNAME = "x-access-token";
+    env.EZGIT_GIT_PASSWORD = token;
+  }
+  // Other remotes (for example SSH) use the computer's own Git sign-in setup.
+  return { configArgs, env };
+}
+
+/* Runs a Git command that talks to GitHub, with sign-in and a time limit. */
+async function runNetworkGit(rootPath, network, args, actionText) {
+  try {
+    return await runGit(rootPath, [...network.configArgs, ...args], { env: network.env, timeout: NETWORK_TIMEOUT_MS });
+  } catch (error) {
+    if (error.code === "ENOENT") throw gitMissingError();
+    if (error.killed) {
+      throw new Error(`This took too long and was stopped while trying to ${actionText}. Check your internet connection and try again.`);
+    }
+    throw new Error(friendlyNetworkError(hideCredentials(error.stderr || error.message), actionText));
+  }
+}
+
+/* Turns Git's technical error output into a beginner-friendly explanation. */
+function friendlyNetworkError(detail, actionText = "upload your changes") {
+  if (/non-fast-forward|fetch first|Updates were rejected/i.test(detail)) {
+    return "GitHub has newer changes that are not on your computer yet. " +
+      "Use Check for Updates and Load Changes first, then upload again. Nothing was uploaded.";
+  }
+  if (/OAuth App access restrictions|organization has enabled OAuth App/i.test(detail)) {
+    return "This Project Box belongs to an organisation that has not approved EZGit yet. " +
+      "An organisation owner needs to allow EZGit on GitHub first.";
+  }
+  if (/protected branch|GH006/i.test(detail)) {
+    return "This Experiment Version is protected on GitHub, so changes cannot be uploaded to it directly. " +
+      "Upload to a different Experiment Version and Ask if you can edit (GitHub term: Pull Request).";
+  }
+  if (/Invalid username or (password|token)|Authentication failed|could not read Username|could not read Password|terminal prompts disabled/i.test(detail)) {
+    return "GitHub did not accept the sign-in. Try disconnecting and reconnecting your GitHub account, then try again.";
+  }
+  if (/Permission to .* denied|returned error: 403/i.test(detail)) {
+    return "Your GitHub account does not have permission to do this for this Project Box. " +
+      "You may need to Copy Project (GitHub term: Fork) or ask the owner for access.";
+  }
+  if (/Repository not found|does not appear to be a git repository|returned error: 404/i.test(detail)) {
+    return "GitHub could not find this Project Box, or your account cannot access it. " +
+      "Check that it still exists and that you are connected with the right GitHub account.";
+  }
+  if (/Could not resolve host|Failed to connect|Couldn't connect|Connection timed out|Connection reset|unable to access|Network is unreachable/i.test(detail)) {
+    return "EZGit could not reach GitHub. Check your internet connection and try again.";
+  }
+  const lastLines = detail.trim().split(/\r?\n/).slice(-3).join(" ");
+  return `Git could not ${actionText}. ` + (lastLines || "No details were given.");
+}
+
+/* Checks shared by Upload and Load: on a branch, has Save Points, no unfinished Combine. */
+async function requireReadyBranch(rootPath) {
+  const branch = await tryGit(rootPath, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  if (!branch) {
+    throw new Error("You are not on an Experiment Version right now (Git calls this a \"detached HEAD\"). " +
+      "Switch to an Experiment Version first.");
+  }
+  if (!(await tryGit(rootPath, ["rev-parse", "--verify", "--quiet", "HEAD"]))) {
+    throw new Error("Create a Save Point first.");
+  }
+  if (await isMergeInProgress(rootPath)) {
+    throw new Error("You are in the middle of combining changes. Finish it with a Save Point, or use Undo Load Changes, first.");
+  }
+  const remotes = await listRemotes(rootPath);
+  if (!remotes.length) {
+    throw new Error("This project is not linked to GitHub yet (it has no remote).");
+  }
+  return { branch, remotes };
+}
+
+
+/* ---------- Upload Changes (Push) ---------- */
+
+async function uploadCurrentBranch({ rootPath, token, askpassFolder }) {
+  const { branch, remotes } = await requireReadyBranch(rootPath);
+
+  // Does this branch already have a matching branch on GitHub (an upstream)?
+  const upstream = await tryGit(rootPath, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+  const upstreamRemote = upstream ? await tryGit(rootPath, ["config", "--get", `branch.${branch}.remote`]) : null;
+  const upstreamRef = upstream ? await tryGit(rootPath, ["config", "--get", `branch.${branch}.merge`]) : null;
+  const hasUpstream = Boolean(upstream && upstreamRemote && upstreamRef && remotes.includes(upstreamRemote));
+  const remoteName = await chooseRemote(rootPath, branch, remotes);
+
+  if (hasUpstream) {
+    const aheadText = await tryGit(rootPath, ["rev-list", "--count", "@{u}..HEAD"]);
+    if (aheadText === "0") {
+      return { uploaded: false, branch, message: "Everything is already uploaded. There are no new Save Points to send." };
+    }
+  }
+
+  const network = await prepareNetwork(rootPath, remoteName, token, askpassFolder);
+  // With an upstream, push exactly to it; otherwise create the branch on GitHub.
+  const pushArgs = hasUpstream
+    ? ["push", remoteName, `HEAD:${upstreamRef}`]
+    : ["push", "--set-upstream", remoteName, branch];
+  await runNetworkGit(rootPath, network, pushArgs, "upload your changes");
+
+  return {
+    uploaded: true,
+    branch,
+    createdOnGitHub: !hasUpstream,
+    message: hasUpstream
+      ? `Your Save Points on "${branch}" were uploaded to GitHub.`
+      : `"${branch}" is now on GitHub, and your Save Points were uploaded.`
+  };
+}
+
+
+/* ---------- Check for Updates (Fetch) ---------- */
+
+/* Downloads information about new Save Points from GitHub. It never changes the user's files. */
+async function checkForUpdates({ rootPath, token, askpassFolder }) {
+  const remotes = await listRemotes(rootPath);
+  if (!remotes.length) {
+    throw new Error("This project is not linked to GitHub yet (it has no remote), so there is nothing to check.");
+  }
+  const branch = await tryGit(rootPath, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const remoteName = await chooseRemote(rootPath, branch, remotes);
+  const network = await prepareNetwork(rootPath, remoteName, token, askpassFolder);
+  await runNetworkGit(rootPath, network, ["fetch", remoteName], "check for updates");
+
+  const status = await readProjectStatus(rootPath);
+  let message;
+  if (!status.upstream || status.upstreamGone) {
+    message = "Checked GitHub. This Experiment Version is not on GitHub yet, so there is nothing to load.";
+  } else if (status.behind > 0) {
+    message = `GitHub has ${plural(status.behind, "new Save Point")}. Click Load Changes to bring ${status.behind === 1 ? "it" : "them"} to your computer.`;
+  } else {
+    message = "You are up to date. GitHub has nothing new for this Experiment Version.";
+  }
+  return { behind: status.behind, message };
+}
+
+
+/* ---------- Load Changes (Pull) ---------- */
+
+/*
+  Safe version of "git pull": fetch, then combine (merge) GitHub's Save Points.
+  - Refuses if there are unsaved changes, so nothing on the computer is overwritten.
+  - If the same lines changed on both sides, Git stops and marks the files.
+    EZGit reports them so the user can review them, or undo.
+*/
+async function loadChanges({ rootPath, token, askpassFolder }) {
+  const { branch, remotes } = await requireReadyBranch(rootPath);
+
+  const before = await readProjectStatus(rootPath);
+  if (before.files.length) {
+    throw new Error(
+      `You have ${plural(before.files.length, "changed file")} that ${before.files.length === 1 ? "is" : "are"} not in a Save Point yet. ` +
+      "Create a Save Point first, so loading changes from GitHub cannot overwrite your work."
+    );
+  }
+  if (!before.upstream || before.upstreamGone) {
+    throw new Error("This Experiment Version is not on GitHub yet, so there is nothing to load. Use Upload Changes to add it.");
+  }
+
+  const remoteName = await chooseRemote(rootPath, branch, remotes);
+  const network = await prepareNetwork(rootPath, remoteName, token, askpassFolder);
+  await runNetworkGit(rootPath, network, ["fetch", remoteName], "load changes");
+
+  const behind = Number(await tryGit(rootPath, ["rev-list", "--count", "HEAD..@{u}"]) || 0);
+  if (behind === 0) {
+    return { loaded: false, conflicts: [], message: "You are up to date. GitHub has nothing new to load." };
+  }
+  const ahead = Number(await tryGit(rootPath, ["rev-list", "--count", "@{u}..HEAD"]) || 0);
+
+  try {
+    await runGit(rootPath, ["merge", "--no-edit", "@{u}"]);
+  } catch (error) {
+    if (error.code === "ENOENT") throw gitMissingError();
+    const conflictList = await tryGit(rootPath, ["diff", "--name-only", "--diff-filter=U"]);
+    const conflicts = (conflictList || "").split(/\r?\n/).filter(Boolean);
+    if (conflicts.length) {
+      return {
+        loaded: false,
+        conflicts,
+        message: "Some files have changes both on your computer and on GitHub. " +
+          "EZGit needs you to review these changes before combining them."
+      };
+    }
+    const detail = String(error.stderr || error.message || "");
+    if (/user\.name|user\.email|Author identity unknown/i.test(detail)) throw identityError();
+    throw new Error("Git could not combine the changes from GitHub. " + detail.trim().split(/\r?\n/).slice(-2).join(" "));
+  }
+
+  return {
+    loaded: true,
+    conflicts: [],
+    message: ahead > 0
+      ? `Loaded ${plural(behind, "Save Point")} from GitHub and combined ${behind === 1 ? "it" : "them"} with yours. Upload Changes to share the result.`
+      : `Loaded ${plural(behind, "new Save Point")} from GitHub.`
+  };
+}
+
+/* Undo an unfinished Combine: puts files back exactly as they were before Load Changes. */
+async function undoLoadChanges(rootPath) {
+  if (!(await isMergeInProgress(rootPath))) {
+    throw new Error("There is nothing to undo. EZGit is not in the middle of combining changes.");
+  }
+  try {
+    await runGit(rootPath, ["merge", "--abort"]);
+  } catch (error) {
+    if (error.code === "ENOENT") throw gitMissingError();
+    throw new Error("Git could not undo this. " + String(error.stderr || error.message || "").trim());
+  }
+  return { message: "Load Changes was undone. Your files are back to how they were before." };
+}
+
+
+module.exports = {
+  findRepoRoot,
+  readProjectStatus,
+  createSavePoint,
+  uploadCurrentBranch,
+  checkForUpdates,
+  loadChanges,
+  undoLoadChanges,
+  // Exported for testing:
+  ensureAskpassScript,
+  friendlyNetworkError,
+  hideCredentials,
+  parseStatusOutput,
+  readBranchLine
+};
