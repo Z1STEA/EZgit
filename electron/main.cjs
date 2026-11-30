@@ -70,6 +70,7 @@ function readToken() {
   }
 }
 
+
 function deleteToken() {
   try { fs.unlinkSync(tokenFile()); } catch {}
 }
