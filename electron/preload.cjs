@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("ezgit", {
   localGitPull: () => ipcRenderer.invoke("git:pull"),
   localGitAbortMerge: () => ipcRenderer.invoke("git:abort-merge"),
   localGitBranches: () => ipcRenderer.invoke("git:branches"),
+  localGitProjectMap: () => ipcRenderer.invoke("git:project-map"),
   localGitCreateBranch: (name) => ipcRenderer.invoke("git:create-branch", name),
   localGitSwitchBranch: (name) => ipcRenderer.invoke("git:switch-branch", name),
   localGitDeleteBranch: (name, confirmed) => ipcRenderer.invoke("git:delete-branch", name, confirmed)

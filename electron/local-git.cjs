@@ -736,7 +736,194 @@ async function deleteExperimentVersion(rootPath, name, confirmed) {
 }
 
 
+/* ---------- Project Map (all Experiment Versions drawn as a metro map) ---------- */
+
+const PROJECT_MAP_LIMIT = 60;
+
+/* Picks the name shown for a line on the map, e.g. "main". */
+function pickLineName(refs) {
+  if (!refs.length) return null;
+  const preferred = refs.find(ref => ref.isCurrent)
+    || refs.find(ref => ref.kind === "local" && /^(main|master)$/.test(ref.name))
+    || refs.find(ref => ref.kind === "local")
+    || refs[0];
+  return preferred.name;
+}
+
+/*
+  Reads the newest Save Points of every Experiment Version and places each one
+  in a "lane" (a row of the metro map), newest first.
+  Returns plain data only; the window draws it. Nothing in the project changes.
+*/
+async function readProjectMap(rootPath, limit = PROJECT_MAP_LIMIT) {
+  const currentBranch = await tryGit(rootPath, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const headHash = await tryGit(rootPath, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  const empty = { commits: [], edges: [], lines: [], laneCount: 0, truncated: false, currentBranch, limit };
+  if (!headHash) return empty;
+
+  // 1. The newest Save Points across local and GitHub Experiment Versions.
+  const log = await runGit(rootPath, [
+    "log", "--branches", "--remotes", "HEAD", "--topo-order", `--max-count=${limit + 1}`,
+    "--format=%H%x00%P%x00%an%x00%ar%x00%s"
+  ]);
+  const allCommits = log.stdout.split("\n").filter(Boolean).map(line => {
+    const [hash, parents, author, date, message] = line.split("\0");
+    return { hash, parents: parents ? parents.split(" ") : [], author, date, message };
+  });
+  const truncated = allCommits.length > limit;
+  const commits = allCommits.slice(0, limit);
+
+  // 2. Which Experiment Version names point at which Save Point.
+  const refOutput = await runGit(rootPath, ["for-each-ref", "--format=%(objectname)%00%(refname)", "refs/heads", "refs/remotes"]);
+  const refsByHash = new Map();
+  for (const line of refOutput.stdout.split("\n").filter(Boolean)) {
+    const [hash, ref] = line.split("\0");
+    if (ref.endsWith("/HEAD")) continue;
+    const isLocal = ref.startsWith("refs/heads/");
+    const name = isLocal ? ref.slice("refs/heads/".length) : ref.slice("refs/remotes/".length);
+    if (!refsByHash.has(hash)) refsByHash.set(hash, []);
+    refsByHash.get(hash).push({ name, kind: isLocal ? "local" : "github", isCurrent: isLocal && name === currentBranch });
+  }
+  // A GitHub copy at the same Save Point as the local version is shown once, as "synced".
+  for (const [hash, refs] of refsByHash) {
+    const githubShortNames = new Set(refs
+      .filter(ref => ref.kind === "github")
+      .map(ref => ref.name.slice(ref.name.indexOf("/") + 1)));
+    const localNames = new Set(refs.filter(ref => ref.kind === "local").map(ref => ref.name));
+    const kept = refs.filter(ref =>
+      ref.kind === "local" || !localNames.has(ref.name.slice(ref.name.indexOf("/") + 1)));
+    for (const ref of kept) {
+      if (ref.kind === "local") ref.synced = githubShortNames.has(ref.name);
+    }
+    refsByHash.set(hash, kept);
+  }
+
+  // 3. Save Points that exist only on GitHub (not in any version on this computer).
+  const githubOnlyOutput = await tryGit(rootPath, ["rev-list", "--remotes", "--not", "--branches", "HEAD"]);
+  const githubOnly = new Set((githubOnlyOutput || "").split(/\r?\n/).filter(Boolean));
+
+  // 4. Lane layout. Walk from newest to oldest; each lane "expects" the next
+  //    Save Point of its line. A new line gets a free lane, keeping room on its
+  //    right for the name label.
+  const lanes = [];   // { expects, line, freedRow }
+  const lines = [];   // { name, colorIndex }
+  let nextColor = 1;
+  const newLine = name => {
+    const isMain = name && /^(?:[^/]+\/)?(main|master)$/.test(name);
+    lines.push({ name, colorIndex: isMain ? 0 : nextColor++ });
+    return lines.length - 1;
+  };
+  const freeLane = (row, roomNeeded) => {
+    const index = lanes.findIndex(lane => lane.expects === null && row - lane.freedRow >= roomNeeded);
+    if (index !== -1) return index;
+    lanes.push({ expects: null, line: null, freedRow: -Infinity });
+    return lanes.length - 1;
+  };
+
+  const placed = new Map();
+  const pendingEdges = [];
+  commits.forEach((commit, row) => {
+    const refs = refsByHash.get(commit.hash) || [];
+    const waiting = lanes.map((lane, index) => lane.expects === commit.hash ? index : -1).filter(index => index !== -1);
+
+    // When several lines meet at this Save Point, main (or the version you're on)
+    // keeps going; the other lines curve into it here and their lanes become free.
+    const lineOf = index => lines[lanes[index].line];
+    let col = waiting.find(index => lineOf(index)?.colorIndex === 0);
+    if (col === undefined) col = waiting.find(index => lineOf(index)?.name === currentBranch);
+    if (col === undefined) col = waiting[0];
+    for (const index of waiting) {
+      if (index === col) continue;
+      lanes[index].expects = null;
+      lanes[index].freedRow = row;
+    }
+    if (col === undefined) {
+      // The newest Save Point of a line: start it on a free lane, keeping room
+      // on its right for the name label.
+      col = freeLane(row, refs.length ? 4 : 1);
+      lanes[col].line = newLine(pickLineName(refs));
+    } else if (refs.length) {
+      const name = pickLineName(refs);
+      const named = refs.find(ref => ref.name === name);
+      const laneLine = lines[lanes[col].line];
+      if (laneLine.name === null) {
+        // An unnamed line reaching a named Save Point takes that name.
+        laneLine.name = name;
+        if (/^(?:[^/]+\/)?(main|master)$/.test(name)) laneLine.colorIndex = 0;
+      } else if (named.kind === "local" && laneLine.name !== name) {
+        // Another version started from here (e.g. dark-mode from main):
+        // from this Save Point back in time, the line belongs to this version.
+        lanes[col].line = newLine(name);
+      }
+    }
+    const line = lanes[col].line;
+
+    placed.set(commit.hash, {
+      hash: commit.hash,
+      short: commit.hash.slice(0, 7),
+      author: commit.author,
+      date: commit.date,
+      message: commit.message,
+      row,
+      col,
+      line,
+      refs,
+      isHead: commit.hash === headHash,
+      onlyOnGitHub: githubOnly.has(commit.hash),
+      parentCount: commit.parents.length
+    });
+
+    // First parent continues this lane; extra parents (a combine) join from other lanes.
+    commit.parents.forEach((parent, parentIndex) => {
+      let lane = col;
+      if (parentIndex === 0) {
+        lanes[col].expects = parent;
+      } else {
+        lane = lanes.findIndex(item => item.expects === parent);
+        if (lane === -1) {
+          lane = freeLane(row, 1);
+          lanes[lane].expects = parent;
+          lanes[lane].line = newLine(null);
+        }
+      }
+      pendingEdges.push({ child: commit.hash, parent, lane, line: lanes[lane].line, isCombine: parentIndex > 0 });
+    });
+    if (!commit.parents.length) {
+      lanes[col].expects = null;
+      lanes[col].freedRow = row;
+    }
+  });
+
+  // 5. Connect each Save Point to the one before it. Older Save Points outside
+  //    the map get a short line running off the left edge.
+  const edges = pendingEdges.map(edge => {
+    const from = placed.get(edge.child);
+    const to = placed.get(edge.parent);
+    return {
+      from: { row: from.row, col: from.col },
+      to: to ? { row: to.row, col: to.col } : { row: commits.length, col: edge.lane },
+      lane: edge.lane,
+      line: edge.line,
+      isCombine: edge.isCombine,
+      offMap: !to,
+      onlyOnGitHub: from.onlyOnGitHub && (!to || to.onlyOnGitHub)
+    };
+  });
+
+  return {
+    commits: [...placed.values()],
+    edges,
+    lines,
+    laneCount: lanes.length,
+    truncated,
+    currentBranch,
+    limit
+  };
+}
+
+
 module.exports = {
+  readProjectMap,
   findRepoRoot,
   readProjectStatus,
   createSavePoint,

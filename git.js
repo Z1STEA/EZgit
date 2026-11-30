@@ -50,6 +50,7 @@ function localGitMessage(message) {
   localGitCommit.hidden = true;
   lastLocalGitStatus = null;
   showSyncState(null);
+  showExampleProjectMap();
 }
 
 
@@ -178,6 +179,7 @@ async function refreshLocalGitStatus() {
         </div>`;
       localGitCommit.hidden = true;
       showSyncState(null);
+      showExampleProjectMap();
       return;
     }
 
@@ -201,6 +203,7 @@ async function refreshLocalGitStatus() {
     }
 
     refreshLocalGitIcons();
+    refreshProjectMap();
   } catch (error) {
     localGitMessage(escapeLocalGit(error.message || 'Could not read this Git project.'));
   }
@@ -491,6 +494,203 @@ branchModalContent?.addEventListener('click', async event => {
 // The "Change or create" link next to the current Experiment Version.
 localGitSummary?.addEventListener('click', event => {
   if (event.target.closest('[data-open-branches]')) openExperimentVersions();
+});
+
+/* ---------- Project Map on the Versions page (metro map) ---------- */
+
+const projectMapLive = document.querySelector('#projectMapLive');
+const exampleProjectMap = document.querySelector('#versions .branch-canvas');
+const projectMapPill = document.querySelector('#versions .visual-panel .demo-pill');
+const projectMapPillExample = projectMapPill?.innerHTML;
+
+// Line colours: index 0 is always main. They read well in dark and light mode.
+const MAP_COLORS = ['#8977df', '#2fa57c', '#e07a5f', '#d99a2b', '#4f8fd6', '#cf5f97'];
+const MAP_STEP = 40;        // space between Save Points (left to right = older to newer)
+const MAP_LANE = 52;        // space between lanes (rows), with room for labels above dots
+const MAP_PAD_LEFT = 56;
+const MAP_PAD_TOP = 44;
+const MAP_PAD_RIGHT = 200;  // room for the newest name labels
+
+let currentProjectMap = null;
+
+/* Shows the original example drawing (used when no project is open). */
+function showExampleProjectMap() {
+  if (!projectMapLive) return;
+  projectMapLive.hidden = true;
+  if (exampleProjectMap) exampleProjectMap.hidden = false;
+  if (projectMapPill) projectMapPill.innerHTML = projectMapPillExample;
+  currentProjectMap = null;
+}
+
+async function refreshProjectMap() {
+  if (!projectMapLive || !window.ezgit?.localGitProjectMap || !lastLocalGitStatus) {
+    showExampleProjectMap();
+    return;
+  }
+  try {
+    const map = await window.ezgit.localGitProjectMap();
+    renderProjectMap(map, lastLocalGitStatus.folderName);
+  } catch {
+    showExampleProjectMap();
+  }
+}
+
+function mapColor(map, lineIndex) {
+  const line = map.lines[lineIndex];
+  return MAP_COLORS[(line ? line.colorIndex : 0) % MAP_COLORS.length];
+}
+
+/* Builds the SVG path for one connection between two Save Points. */
+function projectMapEdgePath(edge, x, y) {
+  const curve = (x1, y1, x2, y2) => {
+    const middle = (x1 + x2) / 2;
+    return ` C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`;
+  };
+  let cx = x(edge.from.row);
+  let cy = y(edge.from.col);
+  const tx = x(edge.to.row);
+  const ty = y(edge.to.col);
+  let path = `M${cx} ${cy}`;
+  if (edge.to.row - edge.from.row <= 1) return path + curve(cx, cy, tx, ty);
+
+  let row = edge.from.row;
+  if (edge.lane !== edge.from.col) {       // a combine: bend into the other lane first
+    row += 1;
+    path += curve(cx, cy, x(row), y(edge.lane));
+    cx = x(row);
+    cy = y(edge.lane);
+  }
+  const endRow = edge.to.col !== edge.lane ? edge.to.row - 1 : edge.to.row;
+  if (endRow > row) {                      // run along the lane
+    cx = x(endRow);
+    path += ` L${cx} ${cy}`;
+  }
+  if (cx !== tx || cy !== ty) path += curve(cx, cy, tx, ty);  // bend into the Save Point's lane
+  return path;
+}
+
+/* Label text, e.g. "main", "main on GitHub" or "teammate-idea · GitHub only". */
+function projectMapLabel(ref, localNames) {
+  let name = ref.name;
+  if (ref.kind === 'github') {
+    const shortName = ref.name.slice(ref.name.indexOf('/') + 1);
+    name = localNames.has(shortName) ? `${shortName} on GitHub` : `${shortName} · GitHub only`;
+  }
+  return name.length > 30 ? name.slice(0, 29) + '…' : name;
+}
+
+/* True when something is drawn in this lane within 3 spots to the right of a Save Point. */
+function projectMapRightIsBusy(map, commit) {
+  const near = row => row < commit.row && row >= commit.row - 3;
+  if (map.commits.some(other => other.col === commit.col && near(other.row))) return true;
+  return map.edges.some(edge => {
+    if (edge.lane !== commit.col) return false;
+    const start = edge.from.row + (edge.lane !== edge.from.col ? 1 : 0);
+    const end = edge.to.col !== edge.lane ? edge.to.row - 1 : edge.to.row;
+    return start < commit.row && end >= commit.row - 3;
+  });
+}
+
+function renderProjectMap(map, folderName) {
+  currentProjectMap = map;
+  if (exampleProjectMap) exampleProjectMap.hidden = true;
+  projectMapLive.hidden = false;
+  if (projectMapPill) projectMapPill.innerHTML = `<span></span> Your project: ${escapeLocalGit(folderName)}`;
+
+  if (!map.commits.length) {
+    projectMapLive.innerHTML = '<div class="project-map-details">This project has no Save Points yet. Create your first Save Point on the Projects page to start your map.</div>';
+    return;
+  }
+
+  const count = map.commits.length;
+  const x = row => MAP_PAD_LEFT + (count - 1 - row) * MAP_STEP;
+  const y = col => MAP_PAD_TOP + col * MAP_LANE;
+  const width = MAP_PAD_LEFT + (count - 1) * MAP_STEP + MAP_PAD_RIGHT;
+  const height = MAP_PAD_TOP * 2 + (map.laneCount - 1) * MAP_LANE;
+
+  const edges = map.edges.map(edge => `
+    <path d="${projectMapEdgePath(edge, x, y)}" fill="none" stroke="${mapColor(map, edge.line)}" stroke-width="3"
+      stroke-linecap="round" ${edge.onlyOnGitHub ? 'stroke-dasharray="6 5"' : ''} ${edge.offMap ? 'opacity="0.35"' : ''}/>`).join('');
+
+  const dots = map.commits.map(commit => {
+    const color = mapColor(map, commit.line);
+    const radius = commit.isHead ? 8 : 6;
+    const fill = commit.onlyOnGitHub ? 'var(--surface)' : color;
+    const stroke = commit.onlyOnGitHub ? color : 'var(--surface)';
+    return `
+      <circle class="map-dot" data-hash="${commit.hash}" cx="${x(commit.row)}" cy="${y(commit.col)}" r="${radius}"
+        fill="${fill}" stroke="${stroke}" stroke-width="${commit.onlyOnGitHub ? 2.5 : 3}">
+        <title>${escapeLocalGit(commit.message)} — ${escapeLocalGit(commit.author)}, ${escapeLocalGit(commit.date)}</title>
+      </circle>`;
+  }).join('');
+
+  // Name labels sit to the right of a Save Point, or above it when the line continues there.
+  const localNames = new Set(map.commits.flatMap(commit => commit.refs.filter(ref => ref.kind === 'local').map(ref => ref.name)));
+  const labels = map.commits.filter(commit => commit.refs.length).map(commit => {
+    const color = mapColor(map, commit.line);
+    const above = projectMapRightIsBusy(map, commit);
+    const centerY = above ? y(commit.col) - 24 : y(commit.col);
+    let labelX = above ? x(commit.row) - 10 : x(commit.row) + 14;
+    return commit.refs.map(ref => {
+      const text = projectMapLabel(ref, localNames);
+      const labelWidth = Math.round(text.length * 6.8 + 18);
+      const isHere = ref.isCurrent;
+      const pill = `
+        <g>
+          <rect x="${labelX}" y="${centerY - 11}" width="${labelWidth}" height="22" rx="11"
+            fill="${color}" fill-opacity="${isHere ? 1 : 0.16}"/>
+          <text class="map-label" x="${labelX + labelWidth / 2}" y="${centerY + 4}" text-anchor="middle"
+            fill="${isHere ? '#ffffff' : color}">${escapeLocalGit(text)}</text>
+        </g>`;
+      labelX += labelWidth + 6;
+      return pill;
+    }).join('');
+  }).join('');
+
+  projectMapLive.innerHTML = `
+    <div class="project-map-scroll">
+      <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img"
+        aria-label="Map of the Experiment Versions and Save Points in ${escapeLocalGit(folderName)}">
+        ${edges}${dots}${labels}
+      </svg>
+    </div>
+    <div class="project-map-legend">
+      <span>● Each dot is a Save Point. Click one for details.</span>
+      <span>Solid label: the Experiment Version you are on</span>
+      <span>Dashed line: only on GitHub</span>
+      <span>Lines joining: changes were combined</span>
+    </div>
+    ${map.truncated ? `<div class="project-map-legend"><span>Showing the newest ${map.limit} Save Points. Older ones continue to the left.</span></div>` : ''}
+    <div class="project-map-details" id="projectMapDetails">Click a Save Point on the map to see what it saved.</div>`;
+
+  // Start at the newest Save Points (the right-hand end).
+  const scroller = projectMapLive.querySelector('.project-map-scroll');
+  scroller.scrollLeft = scroller.scrollWidth;
+}
+
+projectMapLive?.addEventListener('click', event => {
+  const dot = event.target.closest('.map-dot');
+  if (!dot || !currentProjectMap) return;
+  const commit = currentProjectMap.commits.find(item => item.hash === dot.dataset.hash);
+  if (!commit) return;
+  projectMapLive.querySelectorAll('.map-dot.selected').forEach(item => item.classList.remove('selected'));
+  dot.classList.add('selected');
+
+  const localNames = new Set(currentProjectMap.commits.flatMap(item => item.refs.filter(ref => ref.kind === 'local').map(ref => ref.name)));
+  const names = commit.refs.map(ref => projectMapLabel(ref, localNames)).join(', ');
+  const lineName = currentProjectMap.lines[commit.line]?.name;
+  document.querySelector('#projectMapDetails').innerHTML = `
+    <b>"${escapeLocalGit(commit.message)}"</b><br>
+    Saved by ${escapeLocalGit(commit.author)}, ${escapeLocalGit(commit.date)} · Save Point ${escapeLocalGit(commit.short)}
+    ${lineName ? `<br>On the Experiment Version: ${escapeLocalGit(lineName)}` : ''}
+    ${names ? `<br>Marked as: ${escapeLocalGit(names)}` : ''}
+    ${commit.isHead ? '<br>Your files are at this Save Point right now.' : ''}
+    ${commit.onlyOnGitHub ? '<br>This Save Point is only on GitHub. Use Get and switch in Experiment Versions to bring it to your computer.' : ''}`;
+});
+
+// Refresh the map when the Versions page is opened.
+document.addEventListener('click', event => {
+  if (event.target.closest('[data-page="versions"]')) refreshProjectMap();
 });
 
 // Close with the X button, a click on the dark background, or the Escape key.

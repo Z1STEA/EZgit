@@ -1355,6 +1355,18 @@ label.local-git-file { cursor: pointer; }
 .branch-row-actions { display: flex; flex: 0 0 auto; gap: 8px; }
 .branch-current-tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 20px; background: rgba(137,119,223,.16); color: var(--purple); font-size: 11px; font-weight: 700; vertical-align: middle; }
 .local-git-branch-change { margin-left: 2px; font-size: 12px; }
+
+/* Project Map: live metro map of the open project (Versions page) */
+.project-map-live { margin-top: 8px; }
+.project-map-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.project-map-scroll::-webkit-scrollbar { display: none; }
+.project-map-scroll svg { display: block; }
+.map-dot { cursor: pointer; }
+.map-dot.selected { stroke: var(--ink); }
+.map-label { font-size: 12px; font-weight: 700; }
+.project-map-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+.project-map-details { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-raised); color: var(--muted); font-size: 13px; line-height: 1.6; }
+.project-map-details b { color: var(--ink); }
 .local-git-refresh { display: inline-flex; align-items: center; gap: 6px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; }
 .local-git-refresh svg { width: 14px; height: 14px; }
 .local-git-refresh:disabled { opacity: .6; cursor: default; }

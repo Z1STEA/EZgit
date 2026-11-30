@@ -312,6 +312,12 @@ function requireVersionName(name) {
   return name;
 }
 
+/* Project Map: read-only data for the metro map on the Versions page. */
+ipcMain.handle("git:project-map", async () => {
+  const rootPath = await requireActiveRepoRoot();
+  return localGit.readProjectMap(rootPath);
+});
+
 ipcMain.handle("git:branches", async () => {
   const rootPath = await requireActiveRepoRoot();
   return localGit.listExperimentVersions(rootPath);
