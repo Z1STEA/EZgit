@@ -114,6 +114,20 @@
     <div id="repoModalContent" class="repo-modal-content">Loading…</div>
   </article>
 </div>
+<!-- Experiment Versions (Branches) of the local project. Opened from the Local project panel or the Versions page. -->
+<div class="modal-backdrop" id="branchModal">
+  <article class="learning-modal repo-modal" aria-labelledby="branchModalTitle">
+    <button class="modal-close" id="closeBranchModal" type="button" aria-label="Close"><i data-lucide="x"></i></button>
+    <span class="eyebrow">ON YOUR COMPUTER</span>
+    <h2 id="branchModalTitle">Experiment Versions</h2>
+    <p>GitHub term: Branches. Try an idea on its own Experiment Version without changing your main one.</p>
+    <div class="local-git-commit-row branch-create-row">
+      <input id="newBranchName" type="text" maxlength="100" placeholder="New Experiment Version name, e.g. new-homepage" autocomplete="off" aria-label="New Experiment Version name">
+      <button class="button-primary" id="createBranchButton" type="button"><i data-lucide="plus"></i> Create</button>
+    </div>
+    <div id="branchModalContent" class="repo-modal-content">Loading…</div>
+  </article>
+</div>
 <div class="toast" id="toast"></div>
 <script src="script.js"></script>
 <script src="git.js"></script>

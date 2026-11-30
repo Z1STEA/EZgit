@@ -188,6 +188,7 @@ async function refreshLocalGitStatus() {
       <div class="local-git-details">
         <strong>${escapeLocalGit(result.folderName)}</strong>
         <span class="local-git-branch" title="GitHub term: Branch"><i data-lucide="git-branch"></i>Current Experiment Version: ${escapeLocalGit(result.branch)}</span>
+        <button class="local-git-link local-git-branch-change" type="button" data-open-branches>Change or create</button>
         <code>${escapeLocalGit(result.folderPath)}</code>
       </div>`;
 
@@ -343,4 +344,159 @@ localGitCommitMessage?.addEventListener('keydown', event => {
   if (event.key === 'Enter') {
     createLocalGitCommit?.click();
   }
+});
+
+
+/* ---------- Experiment Versions window (GitHub term: Branches) ---------- */
+
+const branchModal = document.querySelector('#branchModal');
+const branchModalContent = document.querySelector('#branchModalContent');
+const newBranchName = document.querySelector('#newBranchName');
+const createBranchButton = document.querySelector('#createBranchButton');
+
+/* Opens the window. Also used by the "New experiment" button on the Versions page. */
+function openExperimentVersions() {
+  if (!window.ezgit?.localGitBranches) {
+    showToast('Experiment Versions on your computer are available in the EZGit desktop app.');
+    return;
+  }
+  if (!lastLocalGitStatus) {
+    showToast('Open a local project folder on the Projects page first.');
+    return;
+  }
+  newBranchName.value = '';
+  branchModal.classList.add('open');
+  loadExperimentVersions();
+}
+
+function closeExperimentVersions() {
+  branchModal.classList.remove('open');
+}
+
+function describeVersionSync(version) {
+  if (!version.upstream || version.upstreamGone) return 'Only on your computer';
+  const parts = ['On GitHub'];
+  if (version.ahead) parts.push(`${plural(version.ahead, 'Save Point')} to upload`);
+  if (version.behind) parts.push(`${plural(version.behind, 'Save Point')} to load`);
+  return parts.join(' · ');
+}
+
+function lastSavePointText(version) {
+  return version.lastMessage
+    ? `Last Save Point: "${escapeLocalGit(version.lastMessage)}" · ${escapeLocalGit(version.lastDate)}`
+    : 'No Save Points yet';
+}
+
+async function loadExperimentVersions() {
+  branchModalContent.textContent = 'Loading…';
+  try {
+    const versions = await window.ezgit.localGitBranches();
+
+    const localRows = versions.local.map(version => `
+      <div class="repo-data-row branch-row">
+        <div class="repo-data-icon"><i data-lucide="git-branch"></i></div>
+        <div class="branch-row-text">
+          <b>${escapeLocalGit(version.name)}${version.isCurrent ? '<span class="branch-current-tag">You are here</span>' : ''}</b>
+          <small>${describeVersionSync(version)}</small>
+          <small>${lastSavePointText(version)}</small>
+        </div>
+        ${version.isCurrent ? '' : `
+        <div class="branch-row-actions">
+          <button class="local-git-refresh" type="button" data-switch-branch="${escapeLocalGit(version.name)}">Switch</button>
+          <button class="local-git-refresh" type="button" data-delete-branch="${escapeLocalGit(version.name)}">Delete</button>
+        </div>`}
+      </div>`).join('');
+
+    const githubRows = versions.onlyOnGitHub.map(version => `
+      <div class="repo-data-row branch-row">
+        <div class="repo-data-icon"><i data-lucide="cloud"></i></div>
+        <div class="branch-row-text">
+          <b>${escapeLocalGit(version.name)}</b>
+          <small>Only on GitHub · ${lastSavePointText(version)}</small>
+        </div>
+        <div class="branch-row-actions">
+          <button class="local-git-refresh" type="button" data-switch-branch="${escapeLocalGit(version.name)}">Get and switch</button>
+        </div>
+      </div>`).join('');
+
+    branchModalContent.innerHTML = `
+      <h3 class="branch-section-title">On your computer</h3>
+      ${localRows || '<p class="local-git-empty-state">No Experiment Versions yet. Create your first Save Point to start one.</p>'}
+      ${githubRows ? `<h3 class="branch-section-title">Only on GitHub</h3>${githubRows}` : ''}
+      <p class="local-git-empty-state">Tip: use Check for Updates first to see the newest Experiment Versions on GitHub.</p>`;
+    refreshLocalGitIcons();
+  } catch (error) {
+    branchModalContent.textContent = error.message || 'Could not read the Experiment Versions.';
+  }
+}
+
+/* Runs a branch action, shows Git's real result, then refreshes the window and the panel. */
+async function runBranchAction(button, busyText, action) {
+  const originalHtml = button.innerHTML;
+  branchModal.querySelectorAll('button').forEach(item => { item.disabled = true; });
+  button.textContent = busyText;
+  try {
+    const result = await action();
+    if (result?.message) showToast(result.message);
+    return result;
+  } catch (error) {
+    showToast(error.message || 'Something went wrong.');
+    return null;
+  } finally {
+    branchModal.querySelectorAll('button').forEach(item => { item.disabled = false; });
+    button.innerHTML = originalHtml;
+    await loadExperimentVersions();
+    await refreshLocalGitStatus();
+  }
+}
+
+createBranchButton?.addEventListener('click', async () => {
+  const name = newBranchName.value.trim();
+  if (!name) {
+    newBranchName.focus();
+    showToast('Type a name for the new Experiment Version, for example new-homepage.');
+    return;
+  }
+  const result = await runBranchAction(createBranchButton, 'Creating…', () => window.ezgit.localGitCreateBranch(name));
+  if (result) newBranchName.value = '';
+});
+
+newBranchName?.addEventListener('keydown', event => {
+  if (event.key === 'Enter') createBranchButton?.click();
+});
+
+branchModalContent?.addEventListener('click', async event => {
+  const switchButton = event.target.closest('[data-switch-branch]');
+  if (switchButton) {
+    await runBranchAction(switchButton, 'Switching…', () => window.ezgit.localGitSwitchBranch(switchButton.dataset.switchBranch));
+    return;
+  }
+
+  const deleteButton = event.target.closest('[data-delete-branch]');
+  if (deleteButton) {
+    const name = deleteButton.dataset.deleteBranch;
+    if (!window.confirm(`Delete the Experiment Version "${name}" from your computer?`)) return;
+
+    // The first request only deletes if nothing would be lost; otherwise it explains and asks again.
+    const result = await runBranchAction(deleteButton, 'Deleting…', () => window.ezgit.localGitDeleteBranch(name, false));
+    if (result?.needsConfirm) {
+      const sure = window.confirm(`${result.message}\n\nDelete "${name}" anyway?`);
+      if (sure) {
+        await runBranchAction(deleteButton, 'Deleting…', () => window.ezgit.localGitDeleteBranch(name, true));
+      }
+    }
+  }
+});
+
+// The "Change or create" link next to the current Experiment Version.
+localGitSummary?.addEventListener('click', event => {
+  if (event.target.closest('[data-open-branches]')) openExperimentVersions();
+});
+
+// Close with the X button, a click on the dark background, or the Escape key.
+branchModal?.addEventListener('click', event => {
+  if (event.target === branchModal || event.target.closest('#closeBranchModal')) closeExperimentVersions();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && branchModal?.classList.contains('open')) closeExperimentVersions();
 });

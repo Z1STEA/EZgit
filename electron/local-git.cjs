@@ -569,6 +569,173 @@ async function undoLoadChanges(rootPath) {
 }
 
 
+/* ---------- Experiment Versions (Branches) ---------- */
+
+/* Lists Experiment Versions on this computer, plus ones that so far exist only on GitHub. */
+async function listExperimentVersions(rootPath) {
+  const fields = [
+    "%(refname)", "%(upstream:short)", "%(upstream:track)",
+    "%(committerdate:relative)", "%(contents:subject)", "%(HEAD)"
+  ];
+  const output = await runGit(rootPath, ["for-each-ref", `--format=${fields.join("%00")}`, "refs/heads", "refs/remotes"]);
+
+  const local = [];
+  const remote = [];
+  for (const line of output.stdout.split(/\r?\n/)) {
+    if (!line) continue;
+    const [ref, upstream, track, lastDate, lastMessage, head] = line.split("\0");
+    if (ref.startsWith("refs/heads/")) {
+      local.push({
+        name: ref.slice("refs/heads/".length),
+        upstream: upstream || null,
+        upstreamGone: /gone/.test(track || ""),
+        ahead: Number(((track || "").match(/ahead (\d+)/) || [])[1] || 0),
+        behind: Number(((track || "").match(/behind (\d+)/) || [])[1] || 0),
+        lastDate,
+        lastMessage,
+        isCurrent: (head || "").trim() === "*"
+      });
+    } else if (ref.startsWith("refs/remotes/") && !ref.endsWith("/HEAD")) {
+      const fullName = ref.slice("refs/remotes/".length);
+      const slash = fullName.indexOf("/");
+      if (slash < 1) continue;
+      remote.push({ remote: fullName.slice(0, slash), name: fullName.slice(slash + 1), fullName, lastDate, lastMessage });
+    }
+  }
+
+  const current = local.find(item => item.isCurrent)?.name
+    || await tryGit(rootPath, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const onlyOnGitHub = remote.filter(item =>
+    !local.some(branch => branch.name === item.name || branch.upstream === item.fullName));
+
+  local.sort((a, b) => (b.isCurrent - a.isCurrent) || a.name.localeCompare(b.name));
+  return { current: current || null, local, onlyOnGitHub };
+}
+
+/* Checks a new Experiment Version name with Git's own rules. */
+async function checkNewVersionName(rootPath, rawName) {
+  if (typeof rawName !== "string" || !rawName.trim()) {
+    throw new Error("Type a name for the new Experiment Version, for example new-homepage.");
+  }
+  const name = rawName.trim();
+  if (name.length > 100) throw new Error("Keep the name under 100 characters.");
+  if (/\s/.test(name)) throw new Error("Names can't contain spaces. Use dashes instead, for example new-homepage.");
+  if (name.startsWith("-") || name.includes("@{") || name === "HEAD") {
+    throw new Error("That name can't be used. Use letters, numbers and dashes, for example new-homepage.");
+  }
+  if ((await tryGit(rootPath, ["check-ref-format", "--branch", name])) === null) {
+    throw new Error("That name can't be used. Use letters, numbers, dashes or slashes, for example new-homepage.");
+  }
+  return name;
+}
+
+async function requireNoCombine(rootPath) {
+  if (await isMergeInProgress(rootPath)) {
+    throw new Error("You are in the middle of combining changes. Finish it with a Save Point, or use Undo Load Changes, first.");
+  }
+}
+
+/* Create Experiment Version (git switch -c). Unsaved changes come along to the new version. */
+async function createExperimentVersion(rootPath, rawName) {
+  await requireNoCombine(rootPath);
+  const name = await checkNewVersionName(rootPath, rawName);
+  const versions = await listExperimentVersions(rootPath);
+  if (versions.local.some(item => item.name === name)) {
+    throw new Error(`An Experiment Version called "${name}" already exists. Pick another name, or switch to it.`);
+  }
+  try {
+    await runGit(rootPath, ["switch", "-c", name]);
+  } catch (error) {
+    if (error.code === "ENOENT") throw gitMissingError();
+    throw new Error("Git could not create this Experiment Version. " + String(error.stderr || error.message).trim());
+  }
+  return { message: `Created "${name}" and switched to it. New Save Points will go on this Experiment Version.` };
+}
+
+/* Change Experiment Version (git switch). Needs a clean project, so unsaved
+   edits never end up on the wrong version. */
+async function switchExperimentVersion(rootPath, name) {
+  await requireNoCombine(rootPath);
+  const versions = await listExperimentVersions(rootPath);
+  const localVersion = versions.local.find(item => item.name === name);
+  const githubVersion = versions.onlyOnGitHub.find(item => item.name === name);
+  if (!localVersion && !githubVersion) {
+    throw new Error("That Experiment Version was not found. Close this window and try again.");
+  }
+  if (versions.current === name) {
+    return { message: `You are already on "${name}".` };
+  }
+
+  const status = await readProjectStatus(rootPath);
+  if (status.files.length) {
+    throw new Error(
+      `You have ${plural(status.files.length, "changed file")} that ${status.files.length === 1 ? "is" : "are"} not in a Save Point yet. ` +
+      "Create a Save Point first, so your work stays on the Experiment Version you made it on."
+    );
+  }
+
+  try {
+    if (localVersion) {
+      await runGit(rootPath, ["switch", name]);
+    } else {
+      // Make a local copy that stays linked to the GitHub version.
+      await runGit(rootPath, ["switch", "-c", name, "--track", githubVersion.fullName]);
+    }
+  } catch (error) {
+    if (error.code === "ENOENT") throw gitMissingError();
+    throw new Error("Git could not switch Experiment Version. " + String(error.stderr || error.message).trim().split(/\r?\n/).slice(-2).join(" "));
+  }
+  return {
+    message: localVersion
+      ? `Switched to "${name}". Your files now show this Experiment Version.`
+      : `Got "${name}" from GitHub and switched to it.`
+  };
+}
+
+/*
+  Delete Experiment Version (git branch -D), on this computer only.
+  If it has Save Points that are not in the current version, the first call
+  returns needsConfirm so the user can be warned; it only deletes when confirmed.
+*/
+async function deleteExperimentVersion(rootPath, name, confirmed) {
+  await requireNoCombine(rootPath);
+  const versions = await listExperimentVersions(rootPath);
+  const version = versions.local.find(item => item.name === name);
+  if (!version) {
+    throw new Error("That Experiment Version is not on your computer, so there is nothing to delete.");
+  }
+  if (version.isCurrent) {
+    throw new Error("You can't delete the Experiment Version you are on. Switch to another one first.");
+  }
+
+  const uniqueCount = Number(await tryGit(rootPath, ["rev-list", "--count", `HEAD..refs/heads/${name}`]) || 0);
+  if (uniqueCount > 0 && !confirmed) {
+    const savedOnGitHub = version.upstream && !version.upstreamGone && version.ahead === 0;
+    return {
+      deleted: false,
+      needsConfirm: true,
+      uniqueCount,
+      message:
+        `"${name}" has ${plural(uniqueCount, "Save Point")} that ${uniqueCount === 1 ? "is" : "are"} not in "${versions.current}". ` +
+        (savedOnGitHub
+          ? "A copy is still on GitHub, so you could get it back from there."
+          : "They are not on GitHub either, so deleting will lose them.")
+    };
+  }
+
+  try {
+    await runGit(rootPath, ["branch", "-D", name]);
+  } catch (error) {
+    if (error.code === "ENOENT") throw gitMissingError();
+    throw new Error("Git could not delete this Experiment Version. " + String(error.stderr || error.message).trim());
+  }
+  return {
+    deleted: true,
+    message: `Deleted "${name}" from your computer.` + (version.upstream ? " The copy on GitHub was not deleted." : "")
+  };
+}
+
+
 module.exports = {
   findRepoRoot,
   readProjectStatus,
@@ -577,6 +744,10 @@ module.exports = {
   checkForUpdates,
   loadChanges,
   undoLoadChanges,
+  listExperimentVersions,
+  createExperimentVersion,
+  switchExperimentVersion,
+  deleteExperimentVersion,
   // Exported for testing:
   ensureAskpassScript,
   friendlyNetworkError,

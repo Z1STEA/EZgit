@@ -302,6 +302,35 @@ ipcMain.handle("git:abort-merge", async () => {
   return localGit.undoLoadChanges(rootPath);
 });
 
+/* Experiment Versions (Branches). Names are checked here and again in
+   local-git.cjs against Git's own list before anything is changed. */
+function requireVersionName(name) {
+  if (typeof name !== "string" || !name.trim() || name.length > 255) {
+    throw new Error("Choose an Experiment Version first.");
+  }
+  return name;
+}
+
+ipcMain.handle("git:branches", async () => {
+  const rootPath = await requireActiveRepoRoot();
+  return localGit.listExperimentVersions(rootPath);
+});
+
+ipcMain.handle("git:create-branch", async (_event, name) => {
+  const rootPath = await requireActiveRepoRoot();
+  return localGit.createExperimentVersion(rootPath, requireVersionName(name));
+});
+
+ipcMain.handle("git:switch-branch", async (_event, name) => {
+  const rootPath = await requireActiveRepoRoot();
+  return localGit.switchExperimentVersion(rootPath, requireVersionName(name));
+});
+
+ipcMain.handle("git:delete-branch", async (_event, name, confirmed) => {
+  const rootPath = await requireActiveRepoRoot();
+  return localGit.deleteExperimentVersion(rootPath, requireVersionName(name), confirmed === true);
+});
+
 ipcMain.handle("app:open-external", async (_event, url) => {
   if (typeof url !== "string") return false;
   const parsed = new URL(url);

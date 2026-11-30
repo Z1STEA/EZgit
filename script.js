@@ -1364,9 +1364,12 @@ $('#addProject')?.addEventListener('click', () => {
 });
 
 $('#addBranch')?.addEventListener('click', () => {
-  showToast(
-    'Branch creation will be added after the read-only GitHub connection.'
-  );
+  // git.js provides the Experiment Versions window for the local project.
+  if(window.openExperimentVersions){
+    window.openExperimentVersions();
+    return;
+  }
+  showToast('Open a local project folder on the Projects page first.');
 });
 
 // LEARNING SECTION

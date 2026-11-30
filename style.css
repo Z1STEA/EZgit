@@ -1006,7 +1006,8 @@ button,
 /* EZGit — Repository popup light mode and fixed header */
 
 /* Light mode popup */
-body:not(.dark) #repoModal .repo-modal {
+body:not(.dark) #repoModal .repo-modal,
+body:not(.dark) #branchModal .repo-modal {
   background: #ffffff;
   color: #29243a;
   border: 1px solid #e2deed;
@@ -1014,12 +1015,16 @@ body:not(.dark) #repoModal .repo-modal {
 
 /* Popup headings and repository information */
 body:not(.dark) #repoModal .repo-modal .eyebrow,
+body:not(.dark) #branchModal .repo-modal .eyebrow,
 body:not(.dark) #repoModal .repo-modal h2,
-body:not(.dark) #repoModal .repo-modal p {
+body:not(.dark) #branchModal .repo-modal h2,
+body:not(.dark) #repoModal .repo-modal p,
+body:not(.dark) #branchModal .repo-modal p {
   color: #29243a;
 }
 
-body:not(.dark) #repoModal .repo-modal .eyebrow {
+body:not(.dark) #repoModal .repo-modal .eyebrow,
+body:not(.dark) #branchModal .repo-modal .eyebrow {
   color: #7865cf;
 }
 
@@ -1036,23 +1041,27 @@ body:not(.dark) #repoModal .repo-modal .repo-modal-tabs button.selected {
 }
 
 /* Individual commit, branch and pull request cards */
-body:not(.dark) #repoModal .repo-data-row {
+body:not(.dark) #repoModal .repo-data-row,
+body:not(.dark) #branchModal .repo-data-row {
   background: #f8f7fc;
   border: 1px solid #e5e0ef;
   border-radius: 14px;
   color: #29243a;
 }
 
-body:not(.dark) #repoModal .repo-data-row b {
+body:not(.dark) #repoModal .repo-data-row b,
+body:not(.dark) #branchModal .repo-data-row b {
   color: #29243a;
 }
 
-body:not(.dark) #repoModal .repo-data-row small {
+body:not(.dark) #repoModal .repo-data-row small,
+body:not(.dark) #branchModal .repo-data-row small {
   color: #625d70;
 }
 
 /* Close button */
-body:not(.dark) #repoModal .modal-close {
+body:not(.dark) #repoModal .modal-close,
+body:not(.dark) #branchModal .modal-close {
   background: #f0edf8;
   color: #514967;
   border: 1px solid #e2deed;
@@ -1063,7 +1072,8 @@ body:not(.dark) #repoModal .modal-close {
    ------------------------------------------------ */
 
 /* Keep popup inside the screen */
-#repoModal .repo-modal {
+#repoModal .repo-modal,
+#branchModal .repo-modal {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1073,14 +1083,18 @@ body:not(.dark) #repoModal .modal-close {
 
 /* Keep the popup title and tabs in place */
 #repoModal .repo-modal > .eyebrow,
+#branchModal .repo-modal > .eyebrow,
 #repoModal .repo-modal > h2,
+#branchModal .repo-modal > h2,
 #repoModal .repo-modal > p,
+#branchModal .repo-modal > p,
 #repoModal .repo-modal > .repo-modal-tabs {
   flex-shrink: 0;
 }
 
 /* Keep close button in the top-right corner */
-#repoModal .repo-modal .modal-close {
+#repoModal .repo-modal .modal-close,
+#branchModal .repo-modal .modal-close {
   position: absolute;
   top: 22px;
   right: 22px;
@@ -1088,7 +1102,8 @@ body:not(.dark) #repoModal .modal-close {
 }
 
 /* Only the repository list should scroll */
-#repoModal .repo-modal-content {
+#repoModal .repo-modal-content,
+#branchModal .repo-modal-content {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -1096,7 +1111,8 @@ body:not(.dark) #repoModal .modal-close {
   scrollbar-width: none;
 }
 
-#repoModal .repo-modal-content::-webkit-scrollbar {
+#repoModal .repo-modal-content::-webkit-scrollbar,
+#branchModal .repo-modal-content::-webkit-scrollbar {
   display: none;
 }
 
@@ -1149,6 +1165,7 @@ body:not(.dark) #repoModal .modal-close {
 
 /* Remove all 3D effects */
 #repoModal button,
+#branchModal button,
 #repoModal .repo-modal-tabs button,
 #repoModal .modal-close {
   box-shadow: none !important;
@@ -1189,7 +1206,8 @@ body:not(.dark) #repoModal .repo-modal-tabs button:not(.selected) {
 }
 
 /* Flat close button */
-#repoModal .modal-close {
+#repoModal .modal-close,
+#branchModal .modal-close {
   background: transparent !important;
   border: 1px solid #817997 !important;
   color: var(--ink) !important;
@@ -1328,6 +1346,15 @@ label.local-git-file { cursor: pointer; }
 .local-git-sync-info.warning { flex-basis: 100%; padding: 11px 13px; border-radius: 11px; background: #4a3c22; color: #f0c27a; }
 .local-git-link { padding: 0; border: 0; background: none; color: var(--purple); font: inherit; font-weight: 700; cursor: pointer; }
 .local-git-link:hover { text-decoration: underline; }
+
+/* Experiment Versions window */
+.branch-create-row { flex-shrink: 0; margin: 18px 0 18px; }
+.branch-section-title { margin: 8px 0 2px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.branch-row { align-items: center; }
+.branch-row-text { flex: 1 1 auto; min-width: 0; }
+.branch-row-actions { display: flex; flex: 0 0 auto; gap: 8px; }
+.branch-current-tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 20px; background: rgba(137,119,223,.16); color: var(--purple); font-size: 11px; font-weight: 700; vertical-align: middle; }
+.local-git-branch-change { margin-left: 2px; font-size: 12px; }
 .local-git-refresh { display: inline-flex; align-items: center; gap: 6px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; }
 .local-git-refresh svg { width: 14px; height: 14px; }
 .local-git-refresh:disabled { opacity: .6; cursor: default; }
