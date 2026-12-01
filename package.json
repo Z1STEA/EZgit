@@ -1,7 +1,37 @@
+
 {
-  "name":"ezgit","version":"0.1.0","description":"A beginner-friendly visual GitHub desktop app",
-  "main":"electron/main.cjs",
-  "scripts":{"start":"vite","build":"vite build","desktop:dev":"concurrently \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && node scripts/electron-dev.cjs\"","package:win":"npm run build && electron-builder --win"},
-  "devDependencies":{"concurrently":"^9.1.2","electron":"^35.0.0","electron-builder":"^26.0.12","vite":"^6.2.0","wait-on":"^8.0.3"},
-  "build":{"appId":"com.ezgit.desktop","productName":"EZGit","directories":{"output":"release"},"files":["dist/**/*","electron/**/*","package.json"],"win":{"target":["nsis"]}}
+  "name": "ezgit",
+  "version": "0.3.0",
+  "description": "A beginner-friendly visual GitHub desktop app",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "vite",
+    "build": "vite build",
+    "desktop:dev": "concurrently \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
+    "package:win": "npm run build && electron-builder --win"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.12",
+    "vite": "^6.2.0",
+    "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "com.ezgit.desktop",
+    "productName": "EZGit",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    }
+  }
 }
